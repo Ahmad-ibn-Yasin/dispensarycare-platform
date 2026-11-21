@@ -1,5 +1,24 @@
-backend/.env
-backend/venv/
-backend/db.sqlite3
-backend/__pycache__/
-backend/**/*.pyc
+# Python & Django
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.sqlite3
+*.log
+.env
+*.env
+# Virtual environment
+venv/
+Backend/venv/
+# Node
+node_modules/
+npm-debug.log*
+# Vite / build output
+frontend/dist/
+# Media uploads (runtime)
+media/
+# Static files (collected)
+staticfiles/
+# OS files
+.DS_Store
+Thumbs.db
