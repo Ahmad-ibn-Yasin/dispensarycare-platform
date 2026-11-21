@@ -13,6 +13,103 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Supplier catalog and purchase invoices with automated inventory restocking.
 - Operational expense logging and categorized P&L financial reports.
 
+## [1.4.0-role-dashboards-and-homepage-redesign] - 2026-11-21
+### Added & Enhanced
+- **Public Homepage Redesign for Ordinary Customers (`PublicHome.tsx`):**
+  - Bilingual English / Urdu language switch with complete UI translations.
+  - Two clearly separated search options:
+    - Option 1 (Find Medicine): Real-time trade & generic brand autocomplete, dosage forms, and multi-chemist price comparison.
+    - Option 2 (Find Pharmacy): Search by store name, city selector (Islamabad, Rawalpindi, Lahore, Mianwali, etc.), neighborhood/area dropdown, and GPS detection.
+  - "Pharmacies Near You" section with Map vs List toggle and distance radius filters (5km, 10km, 25km, All).
+  - Real database category grid with live medicine counts.
+  - Multi-chemist price comparison modal (`MedicineComparisonModal`) showcasing individual pharmacy pricing and stock availability.
+  - 3-step customer guide: Search Medicine -> Choose Pharmacy & Price -> Confirm via Phone Call.
+  - Customer trust badges and separate bottom B2B section for pharmacy owners.
+- **Zero Horizontal Scrolling Architecture:**
+  - Eliminated horizontal viewport scrolling across all post-login portals:
+    - `SuperAdminPortal.tsx`: Flex-wrap layout for all 6 administration modules.
+    - `CustomerPortal.tsx`: Flex-wrap primary navigation pills and category filter chips.
+    - `PharmacyOwnerPortal.tsx`: Contained table scroll container and wrapped action headers.
+    - `EmployeePortal.tsx` & `EmployeeManagement.tsx`: Responsive card views and wrapped badge lists.
+- **Dedicated Role-Based Dashboards:**
+  - **Super Admin (`SuperAdminPortal.tsx`):** Real-time telemetry overview (10 live metrics), license applications review, customers directory, registered pharmacies, SaaS subscription tracking, security audit logs.
+  - **Pharmacy Owner (`PharmacyOwnerPortal.tsx`):** Full ERP suite for counter sales, FEFO batches, marketplace orders, employee RBAC delegation, financial reports, store & GPS profile.
+  - **Cashier (`CASHIER`):** Specialized fast counter POS terminal with barcode scanner input, quick-add medicine presets, quantity steppers, subtotal & discount controls, net payable display, cash tendered shortcuts (+50, +100, +500, +1000, Exact), real-time change due, and printable thermal receipt modal.
+  - **Pharmacist (`PHARMACIST`):** FEFO batch expiry countdowns (<30d, <60d, healthy), stock availability across batches, prescription dispensing log.
+  - **Inventory Manager (`INVENTORY_MANAGER`):** Stock batch inventory roster, inward stock receipt modal with FEFO expiration tracking, distributor directory.
+  - **Order Handler (`ORDER_HANDLER`):** Marketplace orders queue, click-to-dial `tel:` phone links, interactive phone call outcome dialog (`CONFIRMED`, `UNREACHABLE`, `BUSY`, `WRONG_NUMBER`, `CANCELLED`), call notes, atomic stock reservation, packaging & handover.
+  - **Manager (`MANAGER`):** Daily operational telemetry overview, urgent directives, staff shift roster, order dispatch (with strict denial of store owner billing/SaaS settings).
+  - **Custom Staff (`CUSTOM`):** Dynamic permissions-based view with informative access denied cards for unauthorized routes.
+- **Enhanced Staff Management & Permissions (`EmployeeManagement.tsx`):**
+  - Support for all 5 predefined role presets (`MANAGER`, `PHARMACIST`, `CASHIER`, `INVENTORY_MANAGER`, `ORDER_HANDLER`, `CUSTOM`).
+  - Create and Edit Employee subaccount modals with password reset capability.
+  - Active / Inactive status toggle.
+  - Integrated Security Audit Log tab recording employee operations from `/api/auth/audit-logs/`.
+- **Sample Accounts & Fixture Seeding (`seed_demo_data.py` & `SAMPLE_ACCOUNTS.md`):**
+  - Idempotent seed script creating 1 Super Admin, 5 Customers (including 1 unverified), 5 Pharmacies (1 pending approval), 5 Staff Subaccounts under Shaheen Chemist, real medicines, batches, orders, and audit logs.
+  - Comprehensive documentation in `SAMPLE_ACCOUNTS.md` with credentials table and testing instructions for every role.
+
+## [1.3.0-customer-marketplace] - 2026-11-18
+### Added & Enhanced
+- **Customer Registration & Verification Security:**
+  - Mandatory registration fields: Full Name, Email, Phone Number, City, Password, Confirm Password, and optional Area.
+  - Implemented 6-digit SHA-256 hashed Email OTP system (`EmailOTP` & `otp_service.py`) with 5-minute expiry, 60-second cooldown, and 5 requests/hour rate limiting.
+  - Console email backend for development testing; SMTP configuration ready for production.
+  - Google OAuth token validation via Python `urllib.request` (`google_auth.py`).
+  - Mandatory email verification guard: blocks order placement for unverified accounts with `HTTP 403`.
+- **Public Guest Marketplace:**
+  - Guest exploration of medicine catalog, therapeutic categories (`/api/inventory/categories/`), and public search (`/api/inventory/public-medicines/`).
+  - Multi-chemist price comparison across approved and active pharmacies while protecting wholesale prices.
+  - Automatic filtering excluding unverified, inactive, or suspended pharmacies.
+- **Ordering Security & Phone Confirmation Workflow:**
+  - Guest cart with `localStorage` persistence across authentication.
+  - Compulsory verified contact phone number per order.
+  - New order status `PENDING_PHONE_CONFIRMATION`.
+  - Phone confirmation terminal in pharmacy portal: records call outcome (`CONFIRMED`, `NO_ANSWER`, `WRONG_NUMBER`, `CUSTOMER_CANCELLED`, `UNABLE_TO_REACH`), attempt counter, and notes.
+  - Atomic stock reservation: upon `CONFIRMED` call outcome, `select_for_update()` atomically reserves batch stock (`ORDER_RESERVED`).
+  - Blocked unauthorized progression: orders cannot be accepted or packed without phone confirmation.
+  - Full audit history recorded via `OrderStatusHistory`.
+- **Customer-Focused Homepage Discovery Redesign:**
+  - Hero search prioritizing customer medicine discovery (live brand, generic, and name lookup).
+  - OpenStreetMap pharmacy locator with DRAP-approved pharmacy markers.
+  - Therapeutic category grid with count indicators.
+  - Live available medicine cards with price comparison and slide-out Cart Drawer (`CartDrawer.tsx`).
+  - Cash payment compliance badge (Counter Pickup and Cash on Delivery).
+- **System Administration & Granular RBAC:**
+  - Predefined role templates: `PHARMACY_ADMIN`, `MANAGER`, `PHARMACIST`, `CASHIER`, `ORDER_HANDLER`, and `CUSTOM`.
+  - Added `can_confirm_phone_orders` permission flag for employee order workflows.
+  - Subscription tiers (`SubscriptionPlan`, `PharmacySubscription`) and system `AuditLog`.
+
+## [1.2.0-location-ui] - 2026-11-17
+### Added & Enhanced
+- **Location-Based Pharmacy Discovery Engine:**
+  - Added mathematical Haversine distance calculation (`calculate_haversine_distance`) in `backend/apps/pharmacies/views.py`.
+  - Updated `GET /api/pharmacies/public/` to accept `lat`, `lng`, `radius`, `search`, and `city`.
+  - Added proximity sorting (closest chemists first) and dynamic distance calculation returning `distance_km` and `distance_text` (e.g. `1.2 km away`, `850 m away`).
+  - Added coordinate validation (`validate_latitude`, `validate_longitude`) in `PharmacyPublicSerializer` and `PharmacyDetailSerializer`.
+  - Added 4 automated location discovery test cases in `backend/apps/pharmacies/tests.py` (29/29 total tests passing in 169s).
+  - Strict visibility rules: only verified, active pharmacies (`verification_status='APPROVED', is_active=True`) appear in consumer searches.
+- **Reusable OpenStreetMap Component (`PharmacyLocationMap.tsx`):**
+  - Zero paid API key dependencies; utilizes standard OpenStreetMap tiles with dynamic Leaflet loader.
+  - Interactive map view featuring customer beacon marker, approved pharmacy pins with proximity distance chips, and popup cards with Google Maps / OSM directions link.
+  - Interactive click-to-pick marker support for pharmacy owners setting storefront GPS coordinates.
+  - Resilient SVG fallback view if tile networks are unavailable.
+- **Pharmacy Store Profile Geolocation Setup (`MyPharmacyProfile.tsx`):**
+  - Integrated browser GPS detection (`handleDetectCurrentGPS`) and Pakistani city presets (Mianwali DHQ, Lahore, Islamabad).
+  - Live interactive map coordinate picker saving `latitude` and `longitude` via `PATCH /api/pharmacies/my-pharmacy/`.
+- **Pharmacy Dashboard Commercial SaaS Polish (`PharmacyOwnerPortal.tsx`):**
+  - Eliminated 17-tab horizontal scrollbar; implemented clean 2-tier SaaS suite navigation (Primary suites + secondary wrapping sub-tabs).
+  - Redesigned POS & Billing terminal: barcode-ready search input (Enter to quick-add), quantity stepper controls (`[-]`/`[+]`), line item deletion, discount controls (% vs PKR), cash tendered presets (`Exact`, `+100`, `+500`, `+1000`, `+5000`), and real-time Change Due.
+  - Authentic printable thermal invoice receipt modal with cashier details, itemization, gross, discount, net paid, and `window.print()` trigger.
+- **Customer Portal Complete Redesign (`CustomerPortal.tsx`):**
+  - Restructured customer experience into 6 primary sections:
+    1. **Home:** Location status pill, quick search, nearby pharmacies showcase with distance chips, popular medicines with price ranges, and active in-flight order tracker.
+    2. **Medicines:** Full catalog, category filter chips, chemist price comparison across pharmacies, medicine details modal (indications, dosage form, manufacturer), and fast Add-to-Cart.
+    3. **Nearby Pharmacies:** Dedicated location discovery, browser geolocation detection, distance in km, radius filter, directions link, and dual interactive map/card view.
+    4. **My Orders:** Live 7-stage order lifecycle tracking, 4-step progress stepper, receipt details modal, and pending order cancellation.
+    5. **Cart & Checkout:** Quantity stepper controls, line item deletion, fulfillment selector (Counter Pickup vs COD), cash payment on handover guarantee, and modal order confirmation.
+    6. **Profile:** Clean personal information, default delivery street address, city, change password form, location privacy protection notice, and sign out.
+
 ## [1.1.1-ui] - 2026-11-04
 ### Added & Enhanced
 - **Healthcare SaaS Visual Brand Identity:**

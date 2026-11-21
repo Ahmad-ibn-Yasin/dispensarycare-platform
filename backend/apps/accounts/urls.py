@@ -4,7 +4,14 @@ from accounts.views import (
     CustomTokenObtainPairView,
     RegisterCustomerView,
     RegisterPharmacyOwnerView,
-    UserProfileView
+    UserProfileView,
+    VerifyOTPView,
+    ResendOTPView,
+    GoogleAuthView,
+    SuperAdminOverviewView,
+    SuperAdminCustomerListView,
+    SuperAdminCustomerActionView,
+    AuditLogListView,
 )
 
 app_name = 'accounts'
@@ -14,11 +21,24 @@ urlpatterns = [
     path('login/', CustomTokenObtainPairView.as_view(), name='login'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
 
-    # Registration endpoints
+    # Registration & OTP Verification
     path('register/', RegisterCustomerView.as_view(), name='register_default'),
     path('register/customer/', RegisterCustomerView.as_view(), name='register_customer'),
+    path('verify-otp/', VerifyOTPView.as_view(), name='verify_otp'),
+    path('resend-otp/', ResendOTPView.as_view(), name='resend_otp'),
+
+    # Google OAuth
+    path('google/', GoogleAuthView.as_view(), name='google_auth'),
+
+    # Pharmacy Owner Registration
     path('register/pharmacy/', RegisterPharmacyOwnerView.as_view(), name='register_pharmacy'),
 
-    # Profile
+    # Profile Management
     path('profile/', UserProfileView.as_view(), name='profile'),
+
+    # Super Admin Management Endpoints
+    path('admin/overview/', SuperAdminOverviewView.as_view(), name='admin_overview'),
+    path('admin/customers/', SuperAdminCustomerListView.as_view(), name='admin_customers'),
+    path('admin/customers/<int:pk>/action/', SuperAdminCustomerActionView.as_view(), name='admin_customer_action'),
+    path('audit-logs/', AuditLogListView.as_view(), name='audit_logs'),
 ]

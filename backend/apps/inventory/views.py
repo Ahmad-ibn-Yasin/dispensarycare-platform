@@ -7,6 +7,7 @@ from .models import MedicineCategory, Medicine, MedicineBatch, StockMovement
 from .serializers import (
     MedicineCategorySerializer, 
     MedicineSerializer, 
+    PublicMedicineSerializer,
     MedicineBatchSerializer, 
     StockMovementSerializer
 )
@@ -31,11 +32,80 @@ def get_user_pharmacy(user):
     return None
 
 
+class MedicineCategoryListView(generics.ListAPIView):
+    """
+    Public listing of therapeutic medicine categories.
+    Available to unauthenticated guests and shoppers.
+    """
+    queryset = MedicineCategory.objects.all().order_by('name')
+    serializer_class = MedicineCategorySerializer
+    permission_classes = [permissions.AllowAny]
+
+
+class PublicMedicineCatalogView(APIView):
+    """
+    Public Guest Marketplace Medicine Search & Price Comparison Engine.
+    Enables unauthenticated guests to search medicines, view chemist price ranges,
+    check availability, and compare stocking pharmacies in any city/area.
+    
+    STRICT SECURITY INVARIANT:
+    Excludes all unverified, pending, rejected, or suspended pharmacies.
+    Never exposes wholesale procurement prices.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        search = request.query_params.get('search', '').strip()
+        category = request.query_params.get('category', '').strip()
+        category_id = request.query_params.get('category_id')
+        city = request.query_params.get('city', '').strip()
+        area = request.query_params.get('area', '').strip()
+        pharmacy_id = request.query_params.get('pharmacy_id')
+        prescription = request.query_params.get('prescription')
+
+        qs = Medicine.objects.filter(
+            pharmacy__verification_status='APPROVED',
+            pharmacy__is_active=True,
+            pharmacy__is_suspended=False,
+            is_active=True
+        )
+
+        if search:
+            qs = qs.filter(
+                Q(name__icontains=search) | 
+                Q(generic_name__icontains=search) |
+                Q(brand__icontains=search) |
+                Q(description__icontains=search)
+            )
+
+        if category_id:
+            qs = qs.filter(category_id=category_id)
+        elif category and category.upper() != 'ALL':
+            qs = qs.filter(category__name__iexact=category)
+
+        if city and city.upper() != 'ALL':
+            qs = qs.filter(pharmacy__city__iexact=city)
+
+        if area and area.upper() != 'ALL':
+            qs = qs.filter(pharmacy__area__icontains=area)
+
+        if pharmacy_id:
+            qs = qs.filter(pharmacy_id=pharmacy_id)
+
+        if prescription in ['true', '1', 'True']:
+            qs = qs.filter(is_prescription_required=True)
+        elif prescription in ['false', '0', 'False']:
+            qs = qs.filter(is_prescription_required=False)
+
+        medicines = qs.select_related('pharmacy', 'category').prefetch_related('batches')
+        serializer = PublicMedicineSerializer(medicines, many=True)
+        return Response(serializer.data)
+
+
 class MedicineListView(generics.ListCreateAPIView):
     """
-    Public & Authenticated Medicine Catalog.
-    - Public / Customer: Browses active medicines from approved pharmacies.
-    - Owner / Employee: Automatically scoped to their own pharmacy.
+    Authenticated & Tenant-Isolated Medicine Catalog for Pharmacy Dashboard.
+    - Owner / Employee: Scoped strictly to their own pharmacy.
     """
     serializer_class = MedicineSerializer
 
@@ -48,18 +118,16 @@ class MedicineListView(generics.ListCreateAPIView):
         user = self.request.user
         pharmacy = get_user_pharmacy(user)
 
-        # If logged in as pharmacy staff, show their pharmacy's catalog
         if pharmacy:
             qs = Medicine.objects.filter(pharmacy=pharmacy)
         else:
-            # Public / Customer marketplace: only approved and active pharmacies
             qs = Medicine.objects.filter(
                 pharmacy__verification_status='APPROVED',
                 pharmacy__is_active=True,
+                pharmacy__is_suspended=False,
                 is_active=True
             )
 
-        # Filters
         search = self.request.query_params.get('search', '').strip()
         if search:
             qs = qs.filter(
@@ -158,7 +226,6 @@ class BatchListView(generics.ListCreateAPIView):
                 batch.expiry_date = expiry_date
                 batch.save()
 
-            # Record traceable StockMovement
             StockMovement.objects.create(
                 pharmacy=pharmacy,
                 batch=batch,

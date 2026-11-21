@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useAuth } from './context/AuthContext';
+import { CartProvider } from './context/CartContext';
 import { Navbar } from './components/Navbar';
 import { PublicHome } from './components/PublicHome';
 import { DashboardLayout } from './components/DashboardLayout';
 import { CustomerLogin } from './components/CustomerLogin';
 import { PharmacyLogin } from './components/PharmacyLogin';
 import { AuthModal } from './components/AuthModal';
+import { CartDrawer } from './components/CartDrawer';
 import { 
   AboutPage, 
   PharmacyPMSPage, 
@@ -13,7 +15,7 @@ import {
   HowItWorksPage 
 } from './components/PublicPages';
 
-export const App: React.FC = () => {
+const AppContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
   
   // Track current navigation view
@@ -27,6 +29,9 @@ export const App: React.FC = () => {
   // Modal for registration workflows (Customer & Pharmacy Owner license upload)
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalInitialTab, setAuthModalInitialTab] = useState<'login' | 'register_customer' | 'register_pharmacy'>('register_customer');
+
+  // Cart Drawer state
+  const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
 
   const handleOpenRegistration = (tab: 'register_customer' | 'register_pharmacy') => {
     setAuthModalInitialTab(tab);
@@ -88,6 +93,7 @@ export const App: React.FC = () => {
           />
         );
       case 'marketplace':
+      case 'medicines':
         return (
           <MarketplacePage
             onRegisterCustomer={() => handleOpenRegistration('register_customer')}
@@ -114,6 +120,7 @@ export const App: React.FC = () => {
             onOpenPharmacyLogin={() => handleNavigate('pharmacy_login')}
             onNavigate={handleNavigate}
             onNavigateDashboard={() => handleNavigate('dashboard')} 
+            onOpenCart={() => setIsCartOpen(true)}
           />
         );
     }
@@ -122,7 +129,7 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F7FAF9] text-[#172B35] font-sans antialiased selection:bg-[#159B72]/20 selection:text-[#087653]">
       
-      {/* If inside dashboard, the DashboardLayout handles its own header & sidebar */}
+      {/* If inside dashboard, DashboardLayout handles its own header & sidebar */}
       {currentView === 'dashboard' && isAuthenticated ? (
         renderViewContent()
       ) : (
@@ -130,8 +137,10 @@ export const App: React.FC = () => {
           <Navbar 
             onOpenCustomerLogin={() => handleNavigate('customer_login')} 
             onOpenPharmacyLogin={() => handleNavigate('pharmacy_login')} 
+            onOpenRegister={() => handleOpenRegistration('register_customer')}
             onNavigate={handleNavigate} 
-            currentView={currentView} 
+            currentView={currentView}
+            onToggleCart={() => setIsCartOpen(true)}
           />
           {renderViewContent()}
         </>
@@ -144,7 +153,29 @@ export const App: React.FC = () => {
         initialTab={authModalInitialTab}
       />
 
+      {/* Slide-out Shopping Cart & Order Placement Drawer */}
+      <CartDrawer
+        isOpen={isCartOpen}
+        onClose={() => setIsCartOpen(false)}
+        onOpenCustomerLogin={() => {
+          setIsCartOpen(false);
+          handleNavigate('customer_login');
+        }}
+        onNavigateOrders={() => {
+          setIsCartOpen(false);
+          handleNavigate('dashboard');
+        }}
+      />
+
     </div>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <CartProvider>
+      <AppContent />
+    </CartProvider>
   );
 };
 

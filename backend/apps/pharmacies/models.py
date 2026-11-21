@@ -42,11 +42,14 @@ class Pharmacy(models.Model):
     email = models.EmailField(blank=True, null=True)
     address = models.TextField()
     city = models.CharField(max_length=100, db_index=True)
+    area = models.CharField(max_length=100, blank=True, default='', db_index=True, help_text="Market / locality / hospital vicinity.")
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, db_index=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, db_index=True)
     opening_time = models.TimeField(default='08:00:00')
     closing_time = models.TimeField(default='23:00:00')
     is_active = models.BooleanField(default=True)
+    is_suspended = models.BooleanField(default=False, help_text="Platform-level suspension by Super Admin.")
+    suspension_reason = models.TextField(blank=True, default='')
     verified_at = models.DateTimeField(null=True, blank=True)
     verified_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -68,12 +71,65 @@ class Pharmacy(models.Model):
 
     @property
     def is_verified(self):
-        return self.verification_status == PharmacyStatus.APPROVED
+        return self.verification_status == PharmacyStatus.APPROVED and not self.is_suspended
+
+
+class PharmacyRole(models.Model):
+    """
+    Role & Permission Definition for a Pharmacy Subaccount.
+    Can be a system-wide predefined template (pharmacy=null) or a custom role defined by a Pharmacy Admin.
+    """
+    ROLE_CHOICES = [
+        ('PHARMACY_ADMIN', 'Pharmacy Admin (Full Control)'),
+        ('MANAGER', 'Manager (Operations & Staff)'),
+        ('PHARMACIST', 'Pharmacist (Inventory & Orders)'),
+        ('CASHIER', 'Cashier / POS Operator'),
+        ('INVENTORY_MANAGER', 'Inventory Manager (Batches & FEFO)'),
+        ('ORDER_HANDLER', 'Order Handler (Call Confirmation & Dispatch)'),
+        ('CUSTOM', 'Custom Role'),
+    ]
+
+    pharmacy = models.ForeignKey(
+        Pharmacy,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='custom_roles',
+        help_text="Null for system predefined role templates; set for pharmacy-specific custom roles."
+    )
+    name = models.CharField(max_length=100)
+    code = models.CharField(max_length=50, default='CUSTOM')
+    description = models.TextField(blank=True, default='')
+
+    # Grouped Granular Permissions
+    can_view_dashboard = models.BooleanField(default=True)
+    can_manage_inventory = models.BooleanField(default=True)
+    can_inward_stock = models.BooleanField(default=True)
+    can_outward_stock = models.BooleanField(default=False)
+    can_process_sales = models.BooleanField(default=True)
+    can_apply_discounts = models.BooleanField(default=False)
+    can_view_reports = models.BooleanField(default=False)
+    can_manage_orders = models.BooleanField(default=True)
+    can_confirm_phone_orders = models.BooleanField(default=True)
+    can_manage_employees = models.BooleanField(default=False)
+    can_manage_settings = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name = 'Pharmacy Role'
+        verbose_name_plural = 'Pharmacy Roles'
+
+    def __str__(self):
+        pharmacy_str = self.pharmacy.name if self.pharmacy else "System Template"
+        return f"{self.name} [{self.code}] ({pharmacy_str})"
 
 
 class PharmacyEmployee(models.Model):
     """
-    Staff member employed by a specific pharmacy with granular permissions.
+    Staff member employed by a specific pharmacy with assigned role and granular permissions.
     """
     pharmacy = models.ForeignKey(
         Pharmacy,
@@ -85,6 +141,16 @@ class PharmacyEmployee(models.Model):
         on_delete=models.CASCADE,
         related_name='employee_profile'
     )
+    role = models.ForeignKey(
+        PharmacyRole,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_employees'
+    )
+    role_name = models.CharField(max_length=60, default='Pharmacist')
+
+    # Granular Permission Overrides / Defaults
     can_manage_inventory = models.BooleanField(
         default=True,
         help_text="Permission to add, update, and manage medicines, batches, and stock."
@@ -101,6 +167,10 @@ class PharmacyEmployee(models.Model):
         default=True,
         help_text="Permission to accept, prepare, and fulfill marketplace orders."
     )
+    can_confirm_phone_orders = models.BooleanField(
+        default=True,
+        help_text="Permission to place confirmation calls and record call outcomes."
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -111,4 +181,16 @@ class PharmacyEmployee(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f"{self.user.username} @ {self.pharmacy.name}"
+        return f"{self.user.username} ({self.role_name}) @ {self.pharmacy.name}"
+
+    def has_perm(self, perm_name: str) -> bool:
+        """Checks if employee has permission either directly or through assigned role."""
+        if not self.is_active or not self.user.is_active:
+            return False
+        # Direct check
+        if getattr(self, perm_name, False):
+            return True
+        # Role check
+        if self.role and getattr(self.role, perm_name, False):
+            return True
+        return False

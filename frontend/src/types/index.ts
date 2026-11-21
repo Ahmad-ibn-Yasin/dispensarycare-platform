@@ -6,19 +6,39 @@ export interface EmployeePermissions {
   can_process_sales: boolean;
   can_view_reports: boolean;
   can_manage_orders: boolean;
+  can_confirm_phone_orders?: boolean;
+}
+
+export interface PharmacyRoleSummary {
+  id: number;
+  name: string;
+  code: string;
+  description: string;
+  can_manage_inventory: boolean;
+  can_process_sales: boolean;
+  can_view_reports: boolean;
+  can_manage_orders: boolean;
+  can_confirm_phone_orders: boolean;
 }
 
 export interface PharmacySummary {
   id: number;
   name: string;
-  license_number: string;
-  verification_status: PharmacyStatus;
-  is_verified: boolean;
+  license_number?: string;
+  verification_status?: PharmacyStatus;
+  is_verified?: boolean;
   city: string;
+  area?: string;
   address: string;
   phone_number: string;
+  email?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  distance_km?: number | null;
+  distance_text?: string | null;
   opening_time?: string;
   closing_time?: string;
+  is_active?: boolean;
 }
 
 export interface PharmacyDetail extends PharmacySummary {
@@ -44,10 +64,13 @@ export interface PharmacyEmployee {
   first_name?: string;
   last_name?: string;
   phone_number?: string;
+  role_id?: number;
+  role_name?: string;
   can_manage_inventory: boolean;
   can_process_sales: boolean;
   can_view_reports: boolean;
   can_manage_orders: boolean;
+  can_confirm_phone_orders?: boolean;
   is_active: boolean;
   created_at: string;
 }
@@ -59,9 +82,14 @@ export interface User {
   first_name?: string;
   last_name?: string;
   role: UserRole;
+  employee_role?: 'MANAGER' | 'PHARMACIST' | 'CASHIER' | 'INVENTORY_MANAGER' | 'ORDER_HANDLER' | 'CUSTOM' | string | null;
+  role_name?: string | null;
   phone_number?: string;
   address?: string;
   city?: string;
+  area?: string;
+  is_email_verified?: boolean;
+  is_suspended?: boolean;
   latitude?: number | null;
   longitude?: number | null;
   profile_picture?: string | null;

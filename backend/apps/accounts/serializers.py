@@ -3,8 +3,9 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
-from accounts.models import UserRole
+from accounts.models import UserRole, AuditLog
 from pharmacies.models import Pharmacy, PharmacyStatus, PharmacyEmployee
+from accounts.otp_service import send_verification_otp
 
 User = get_user_model()
 
@@ -13,6 +14,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     """
     Custom JWT Serializer embedding user role, pharmacy tenant ID, and permissions
     into both token payload and authentication response body.
+    Blocks suspended users and enforces email verification for customer orders.
     """
     @classmethod
     def get_token(cls, user):
@@ -22,6 +24,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         token['username'] = user.username
         token['email'] = user.email
         token['role'] = user.role
+        token['is_email_verified'] = user.is_email_verified
         
         pharmacy = user.pharmacy
         if pharmacy:
@@ -33,11 +36,21 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             token['pharmacy_name'] = None
             token['is_verified'] = False
 
+        if user.is_pharmacy_employee and hasattr(user, 'employee_profile'):
+            emp = user.employee_profile
+            token['employee_role'] = emp.role.code if emp.role else 'CUSTOM'
+            token['role_name'] = emp.role_name
+
         return token
 
     def validate(self, attrs):
         data = super().validate(attrs)
         user = self.user
+
+        if user.is_suspended:
+            raise serializers.ValidationError(
+                {"detail": user.suspension_reason or "This account has been suspended by the platform administrator."}
+            )
 
         pharmacy = user.pharmacy
         pharmacy_info = None
@@ -46,17 +59,38 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             'can_process_sales': False,
             'can_view_reports': False,
             'can_manage_orders': False,
+            'can_confirm_phone_orders': False,
         }
+
+        employee_role = None
+        role_name = None
 
         if user.is_superadmin or user.is_pharmacy_owner:
             permissions_dict = {k: True for k in permissions_dict}
         elif user.is_pharmacy_employee and hasattr(user, 'employee_profile'):
             emp = user.employee_profile
+            role_name = emp.role_name
+            if emp.role and emp.role.code:
+                employee_role = emp.role.code
+            elif 'MANAGER' in emp.role_name.upper():
+                employee_role = 'MANAGER'
+            elif 'PHARMACIST' in emp.role_name.upper():
+                employee_role = 'PHARMACIST'
+            elif 'CASHIER' in emp.role_name.upper():
+                employee_role = 'CASHIER'
+            elif 'INVENTORY' in emp.role_name.upper():
+                employee_role = 'INVENTORY_MANAGER'
+            elif 'ORDER' in emp.role_name.upper():
+                employee_role = 'ORDER_HANDLER'
+            else:
+                employee_role = 'CUSTOM'
+
             permissions_dict = {
-                'can_manage_inventory': emp.can_manage_inventory,
-                'can_process_sales': emp.can_process_sales,
-                'can_view_reports': emp.can_view_reports,
-                'can_manage_orders': emp.can_manage_orders,
+                'can_manage_inventory': emp.has_perm('can_manage_inventory'),
+                'can_process_sales': emp.has_perm('can_process_sales'),
+                'can_view_reports': emp.has_perm('can_view_reports'),
+                'can_manage_orders': emp.has_perm('can_manage_orders'),
+                'can_confirm_phone_orders': emp.has_perm('can_confirm_phone_orders'),
             }
 
         if pharmacy:
@@ -66,7 +100,9 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                 'license_number': pharmacy.license_number,
                 'verification_status': pharmacy.verification_status,
                 'is_verified': pharmacy.is_verified,
+                'is_suspended': pharmacy.is_suspended,
                 'city': pharmacy.city,
+                'area': pharmacy.area,
                 'address': pharmacy.address,
                 'phone_number': pharmacy.phone_number,
                 'opening_time': str(pharmacy.opening_time),
@@ -80,8 +116,12 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             'first_name': user.first_name,
             'last_name': user.last_name,
             'role': user.role,
+            'employee_role': employee_role,
+            'role_name': role_name,
             'phone_number': user.phone_number,
             'city': user.city,
+            'area': user.area,
+            'is_email_verified': user.is_email_verified,
             'pharmacy': pharmacy_info,
             'permissions': permissions_dict,
         }
@@ -93,16 +133,66 @@ class UserProfileSerializer(serializers.ModelSerializer):
     pharmacy_id = serializers.SerializerMethodField()
     pharmacy_name = serializers.SerializerMethodField()
     pharmacy_status = serializers.SerializerMethodField()
+    full_name = serializers.SerializerMethodField()
+    employee_role = serializers.SerializerMethodField()
+    role_name = serializers.SerializerMethodField()
+    permissions = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
-            'id', 'username', 'email', 'first_name', 'last_name', 
-            'role', 'phone_number', 'address', 'city', 'latitude', 
-            'longitude', 'profile_picture', 'created_at',
+            'id', 'username', 'email', 'first_name', 'last_name', 'full_name',
+            'role', 'employee_role', 'role_name', 'permissions', 'phone_number', 'address', 'city', 'area', 'latitude', 
+            'longitude', 'profile_picture', 'is_email_verified', 'is_suspended', 'created_at',
             'pharmacy_id', 'pharmacy_name', 'pharmacy_status'
         ]
-        read_only_fields = ['id', 'username', 'role', 'created_at', 'pharmacy_id', 'pharmacy_name', 'pharmacy_status']
+        read_only_fields = [
+            'id', 'username', 'role', 'employee_role', 'role_name', 'permissions', 'is_email_verified', 'is_suspended', 
+            'created_at', 'pharmacy_id', 'pharmacy_name', 'pharmacy_status'
+        ]
+
+    def get_full_name(self, obj):
+        name = f"{obj.first_name} {obj.last_name}".strip()
+        return name if name else obj.username
+
+    def get_employee_role(self, obj):
+        if obj.is_pharmacy_employee and hasattr(obj, 'employee_profile'):
+            emp = obj.employee_profile
+            return emp.role.code if emp.role else 'CUSTOM'
+        return None
+
+    def get_role_name(self, obj):
+        if obj.is_pharmacy_employee and hasattr(obj, 'employee_profile'):
+            return obj.employee_profile.role_name
+        return None
+
+    def get_permissions(self, obj):
+        if obj.is_superadmin or obj.is_pharmacy_owner:
+            return {
+                'can_manage_inventory': True,
+                'can_process_sales': True,
+                'can_view_reports': True,
+                'can_manage_orders': True,
+                'can_confirm_phone_orders': True,
+            }
+        if obj.is_pharmacy_employee and hasattr(obj, 'employee_profile'):
+            emp = obj.employee_profile
+            return {
+                'can_manage_inventory': emp.has_perm('can_manage_inventory'),
+                'can_process_sales': emp.has_perm('can_process_sales'),
+                'can_view_reports': emp.has_perm('can_view_reports'),
+                'can_manage_orders': emp.has_perm('can_manage_orders'),
+                'can_confirm_phone_orders': emp.has_perm('can_confirm_phone_orders'),
+            }
+        return {
+            'can_manage_inventory': False,
+            'can_process_sales': False,
+            'can_view_reports': False,
+            'can_manage_orders': False,
+            'can_confirm_phone_orders': False,
+        }
+        name = f"{obj.first_name} {obj.last_name}".strip()
+        return name if name else obj.username
 
     def get_pharmacy_id(self, obj):
         p = obj.pharmacy
@@ -118,13 +208,34 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
 
 class CustomerRegisterSerializer(serializers.ModelSerializer):
-    """Registration serializer for Retail Customers."""
+    """
+    Registration serializer for Retail Customers.
+    Enforces compulsory fields: Full Name, Email, Phone Number, City, and Password confirmation.
+    Triggers automatic email OTP generation upon submission.
+    """
+    full_name = serializers.CharField(write_only=True, required=True, min_length=2)
+    email = serializers.EmailField(required=True)
+    phone_number = serializers.CharField(required=True, min_length=7, max_length=20)
+    city = serializers.CharField(required=True, min_length=2, max_length=100)
+    area = serializers.CharField(required=False, allow_blank=True, default='')
     password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
     password_confirm = serializers.CharField(write_only=True, required=True)
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'password', 'password_confirm', 'first_name', 'last_name', 'phone_number', 'address', 'city']
+        fields = ['full_name', 'email', 'phone_number', 'city', 'area', 'password', 'password_confirm']
+
+    def validate_email(self, value):
+        clean_email = value.strip().lower()
+        if User.objects.filter(email__iexact=clean_email).exists():
+            raise serializers.ValidationError("An account with this email address already exists. Please log in.")
+        return clean_email
+
+    def validate_phone_number(self, value):
+        clean_phone = value.strip()
+        if len(clean_phone) < 7:
+            raise serializers.ValidationError("Please provide a valid contact phone number.")
+        return clean_phone
 
     def validate(self, attrs):
         if attrs['password'] != attrs['password_confirm']:
@@ -133,14 +244,70 @@ class CustomerRegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data.pop('password_confirm')
+        full_name = validated_data.pop('full_name').strip()
         password = validated_data.pop('password')
+        email = validated_data['email'].strip().lower()
+
+        # Split full name into first & last name
+        name_parts = full_name.split(' ', 1)
+        first_name = name_parts[0]
+        last_name = name_parts[1] if len(name_parts) > 1 else ''
+
+        # Generate a unique username derived from email prefix
+        base_username = email.split('@')[0]
+        username = base_username
+        counter = 1
+        while User.objects.filter(username=username).exists():
+            username = f"{base_username}_{counter}"
+            counter += 1
+
         user = User(
-            **validated_data,
-            role=UserRole.CUSTOMER
+            username=username,
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+            phone_number=validated_data['phone_number'],
+            city=validated_data['city'],
+            area=validated_data.get('area', ''),
+            role=UserRole.CUSTOMER,
+            is_email_verified=False,
+            is_active=True
         )
         user.set_password(password)
         user.save()
+
+        # Generate and dispatch initial registration OTP
+        send_verification_otp(user.email, purpose='REGISTRATION', user=user)
+
+        AuditLog.log_action(
+            action='CUSTOMER_REGISTERED',
+            user=user,
+            target_type='User',
+            target_id=user.id,
+            details={'email': user.email, 'city': user.city}
+        )
         return user
+
+
+class VerifyOTPSerializer(serializers.Serializer):
+    """Payload to verify email OTP."""
+    email = serializers.EmailField(required=True)
+    otp = serializers.CharField(required=True, min_length=4, max_length=10)
+    purpose = serializers.CharField(required=False, default='REGISTRATION')
+
+
+class ResendOTPSerializer(serializers.Serializer):
+    """Payload to resend email OTP."""
+    email = serializers.EmailField(required=True)
+    purpose = serializers.CharField(required=False, default='REGISTRATION')
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    """Payload for Google OAuth ID token validation & profile completion."""
+    credential = serializers.CharField(required=True, help_text="Google OAuth ID Token")
+    phone_number = serializers.CharField(required=False, allow_blank=True, default='')
+    city = serializers.CharField(required=False, allow_blank=True, default='')
+    area = serializers.CharField(required=False, allow_blank=True, default='')
 
 
 class PharmacyOwnerRegisterSerializer(serializers.Serializer):
@@ -165,6 +332,7 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
     store_email = serializers.EmailField(required=False, allow_blank=True)
     address = serializers.CharField()
     city = serializers.CharField(max_length=100)
+    area = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
     latitude = serializers.DecimalField(max_digits=9, decimal_places=6, required=False, allow_null=True)
     longitude = serializers.DecimalField(max_digits=9, decimal_places=6, required=False, allow_null=True)
     opening_time = serializers.TimeField(default='08:00:00')
@@ -201,9 +369,11 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
                 phone_number=validated_data.get('owner_phone', ''),
                 role=UserRole.PHARMACY_OWNER,
                 city=validated_data['city'],
+                area=validated_data.get('area', ''),
                 address=validated_data['address'],
                 latitude=validated_data.get('latitude'),
                 longitude=validated_data.get('longitude'),
+                is_email_verified=True,  # Pharmacy verification is handled through drug license review
             )
             user.set_password(validated_data['password'])
             user.save()
@@ -218,10 +388,30 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
                 email=validated_data.get('store_email') or user.email,
                 address=validated_data['address'],
                 city=validated_data['city'],
+                area=validated_data.get('area', ''),
                 latitude=validated_data.get('latitude'),
                 longitude=validated_data.get('longitude'),
                 opening_time=validated_data.get('opening_time', '08:00:00'),
                 closing_time=validated_data.get('closing_time', '23:00:00'),
                 verification_status=PharmacyStatus.PENDING,
             )
+
+            AuditLog.log_action(
+                action='PHARMACY_REGISTERED',
+                user=user,
+                pharmacy=pharmacy,
+                target_type='Pharmacy',
+                target_id=pharmacy.id,
+                details={'license_number': pharmacy.license_number, 'city': pharmacy.city}
+            )
             return user
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    """Read-only serializer for security audit logs."""
+    username = serializers.CharField(source='user.username', read_only=True)
+    pharmacy_name = serializers.CharField(source='pharmacy.name', read_only=True)
+
+    class Meta:
+        model = AuditLog
+        fields = ['id', 'username', 'pharmacy_name', 'action', 'target_type', 'target_id', 'details', 'ip_address', 'created_at']

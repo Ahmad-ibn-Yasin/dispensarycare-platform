@@ -30,13 +30,29 @@ interface DashboardLayoutProps {
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome }) => {
   const { user, role, logout } = useAuth();
-  const [activeMenu, setActiveMenu] = useState<string>('overview');
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
 
   const isSuperAdmin = role === 'SUPERADMIN';
   const isOwner = role === 'PHARMACY_OWNER';
   const isEmployee = role === 'PHARMACY_EMPLOYEE';
   const isCustomer = role === 'CUSTOMER';
+
+  const getInitialActiveMenu = () => {
+    if (role === 'PHARMACY_EMPLOYEE') {
+      const empRole = (user?.employee_role || '').toUpperCase();
+      if (empRole === 'CASHIER') return 'pos';
+      if (empRole === 'PHARMACIST') return 'fefo_batches';
+      if (empRole === 'INVENTORY_MANAGER') return 'inventory';
+      if (empRole === 'ORDER_HANDLER') return 'orders';
+      if (empRole === 'MANAGER') return 'manager_overview';
+      if (user?.permissions?.can_process_sales) return 'pos';
+      if (user?.permissions?.can_manage_inventory) return 'inventory';
+      if (user?.permissions?.can_manage_orders) return 'orders';
+    }
+    return 'overview';
+  };
+
+  const [activeMenu, setActiveMenu] = useState<string>(getInitialActiveMenu);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
 
   const handleMenuSelect = (menu: string) => {
     setActiveMenu(menu);
@@ -64,7 +80,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
     }
 
     if (isEmployee) {
-      return <EmployeePortal />;
+      return (
+        <EmployeePortal 
+          activeSection={activeMenu}
+          onSelectSection={(sec) => setActiveMenu(sec)}
+        />
+      );
     }
 
     // Default Customer Portal
@@ -241,16 +262,230 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
             </>
           )}
 
-          {/* PHARMACY EMPLOYEE NAVIGATION */}
+          {/* PHARMACY EMPLOYEE NAVIGATION TAILORED PER ROLE */}
           {isEmployee && (
             <>
-              <button
-                onClick={() => handleMenuSelect('overview')}
-                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl bg-[#159B72] text-white font-bold"
-              >
-                <LayoutDashboard className="w-4 h-4" />
-                <span>Staff Terminal</span>
-              </button>
+              {/* CASHIER */}
+              {(user?.employee_role?.toUpperCase() === 'CASHIER' || (!user?.employee_role && user?.permissions?.can_process_sales && !user?.permissions?.can_manage_inventory)) && (
+                <>
+                  <button
+                    onClick={() => handleMenuSelect('pos')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'pos' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <ShoppingCart className="w-4 h-4 text-[#159B72]" />
+                    <span>Counter POS Terminal</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('sales_history')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'sales_history' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>Shift Sales History</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('shift_overview')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'shift_overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Role & Shift Info</span>
+                  </button>
+                </>
+              )}
+
+              {/* PHARMACIST */}
+              {user?.employee_role?.toUpperCase() === 'PHARMACIST' && (
+                <>
+                  <button
+                    onClick={() => handleMenuSelect('fefo_batches')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'fefo_batches' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Package className="w-4 h-4 text-emerald-600" />
+                    <span>FEFO Batches & Expiry</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('orders')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <ShoppingBag className="w-4 h-4 text-[#12A89D]" />
+                    <span>Dispense Orders</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('shift_overview')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'shift_overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Role & Shift Info</span>
+                  </button>
+                </>
+              )}
+
+              {/* INVENTORY MANAGER */}
+              {user?.employee_role?.toUpperCase() === 'INVENTORY_MANAGER' && (
+                <>
+                  <button
+                    onClick={() => handleMenuSelect('inventory')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'inventory' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Package className="w-4 h-4 text-emerald-600" />
+                    <span>Stock Batches Roster</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('suppliers')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'suppliers' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Building2 className="w-4 h-4" />
+                    <span>Distributors & Suppliers</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('shift_overview')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'shift_overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Role & Shift Info</span>
+                  </button>
+                </>
+              )}
+
+              {/* ORDER HANDLER */}
+              {user?.employee_role?.toUpperCase() === 'ORDER_HANDLER' && (
+                <>
+                  <button
+                    onClick={() => handleMenuSelect('orders')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <ShoppingBag className="w-4 h-4 text-emerald-600" />
+                    <span>Calls & Packaging</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('shift_overview')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'shift_overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Role & Shift Info</span>
+                  </button>
+                </>
+              )}
+
+              {/* MANAGER */}
+              {user?.employee_role?.toUpperCase() === 'MANAGER' && (
+                <>
+                  <button
+                    onClick={() => handleMenuSelect('manager_overview')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'manager_overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <LayoutDashboard className="w-4 h-4 text-[#159B72]" />
+                    <span>Operations Overview</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('orders')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <ShoppingBag className="w-4 h-4 text-emerald-600" />
+                    <span>Order Queue & Dispatch</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('inventory')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'inventory' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Package className="w-4 h-4 text-[#12A89D]" />
+                    <span>Stock & Expiry Alerts</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('pos')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'pos' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <ShoppingCart className="w-4 h-4" />
+                    <span>Counter POS</span>
+                  </button>
+                  <button
+                    onClick={() => handleMenuSelect('shift_overview')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'shift_overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Staff Shift Activity</span>
+                  </button>
+                </>
+              )}
+
+              {/* CUSTOM / FALLBACK */}
+              {!['CASHIER', 'PHARMACIST', 'INVENTORY_MANAGER', 'ORDER_HANDLER', 'MANAGER'].includes(user?.employee_role?.toUpperCase() || '') && (
+                <>
+                  <button
+                    onClick={() => handleMenuSelect('shift_overview')}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                      activeMenu === 'shift_overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                    }`}
+                  >
+                    <LayoutDashboard className="w-4 h-4 text-[#159B72]" />
+                    <span>Shift Overview</span>
+                  </button>
+                  {user?.permissions?.can_process_sales && (
+                    <button
+                      onClick={() => handleMenuSelect('pos')}
+                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                        activeMenu === 'pos' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                      }`}
+                    >
+                      <ShoppingCart className="w-4 h-4" />
+                      <span>Counter POS</span>
+                    </button>
+                  )}
+                  {user?.permissions?.can_manage_inventory && (
+                    <button
+                      onClick={() => handleMenuSelect('inventory')}
+                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                        activeMenu === 'inventory' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                      }`}
+                    >
+                      <Package className="w-4 h-4" />
+                      <span>Inventory</span>
+                    </button>
+                  )}
+                  {user?.permissions?.can_manage_orders && (
+                    <button
+                      onClick={() => handleMenuSelect('orders')}
+                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                        activeMenu === 'orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                      }`}
+                    >
+                      <ShoppingBag className="w-4 h-4" />
+                      <span>Orders</span>
+                    </button>
+                  )}
+                </>
+              )}
             </>
           )}
 

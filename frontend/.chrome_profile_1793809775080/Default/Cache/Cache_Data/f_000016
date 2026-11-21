@@ -1,0 +1,199 @@
+export const MOCK_MEDICINES = [
+	{
+		id: 1,
+		name: "Panadol Extra",
+		generic_name: "Paracetamol + Caffeine",
+		category: "Analgesic & Antipyretic",
+		dosage_form: "Tablet",
+		strength: "500mg / 65mg",
+		manufacturer: "GSK Pakistan",
+		prescription_required: false,
+		description: "Fast-acting relief for tough headaches, migraines, muscle ache, toothache, and fever.",
+		side_effects: "Mild nausea, restlessness if taken late due to caffeine.",
+		pharmacies: [{
+			pharmacy_id: 1,
+			pharmacy_name: "Shaheen Chemist",
+			city: "Mianwali",
+			price: 35,
+			discounted_price: 32,
+			in_stock: true,
+			available_units: 140,
+			batch_number: "PND-2026A",
+			expiry_date: "2027-08-31"
+		}, {
+			pharmacy_id: 2,
+			pharmacy_name: "Al-Rehman Medicose",
+			city: "Mianwali",
+			price: 35,
+			in_stock: true,
+			available_units: 45,
+			batch_number: "PND-2026B",
+			expiry_date: "2027-05-15"
+		}]
+	},
+	{
+		id: 2,
+		name: "Augmentin 625mg",
+		generic_name: "Amoxicillin + Clavulanate Potassium",
+		category: "Antibiotics",
+		dosage_form: "Tablet",
+		strength: "625mg",
+		manufacturer: "GSK Pakistan",
+		prescription_required: true,
+		description: "Broad-spectrum antibacterial treatment for respiratory, skin, soft tissue, and urinary tract infections.",
+		side_effects: "Diarrhea, skin rash, stomach upset.",
+		pharmacies: [{
+			pharmacy_id: 1,
+			pharmacy_name: "Shaheen Chemist",
+			city: "Mianwali",
+			price: 380,
+			discounted_price: 360,
+			in_stock: true,
+			available_units: 85,
+			batch_number: "AUG-625-88",
+			expiry_date: "2027-02-28"
+		}, {
+			pharmacy_id: 2,
+			pharmacy_name: "Al-Rehman Medicose",
+			city: "Mianwali",
+			price: 395,
+			in_stock: true,
+			available_units: 12,
+			batch_number: "AUG-625-77",
+			expiry_date: "2026-12-31"
+		}]
+	},
+	{
+		id: 3,
+		name: "Risek 20mg",
+		generic_name: "Omeprazole",
+		category: "Gastrointestinal",
+		dosage_form: "Capsule",
+		strength: "20mg",
+		manufacturer: "Getz Pharma",
+		prescription_required: false,
+		description: "Proton pump inhibitor (PPI) reducing stomach acid production for GERD, acid reflux, and peptic ulcers.",
+		side_effects: "Headache, abdominal pain, flatulence.",
+		pharmacies: [{
+			pharmacy_id: 1,
+			pharmacy_name: "Shaheen Chemist",
+			city: "Mianwali",
+			price: 240,
+			discounted_price: 225,
+			in_stock: true,
+			available_units: 60,
+			batch_number: "RSK-20-410",
+			expiry_date: "2027-11-30"
+		}]
+	},
+	{
+		id: 4,
+		name: "Arinac Forte",
+		generic_name: "Ibuprofen + Pseudoephedrine HCl",
+		category: "Cold & Sinus",
+		dosage_form: "Tablet",
+		strength: "400mg / 60mg",
+		manufacturer: "Abbott Laboratories",
+		prescription_required: false,
+		description: "Multi-symptom relief for sinus congestion, sinus headache, nasal swelling, and fever.",
+		side_effects: "Dizziness, sleeplessness, dry mouth.",
+		pharmacies: [{
+			pharmacy_id: 1,
+			pharmacy_name: "Shaheen Chemist",
+			city: "Mianwali",
+			price: 110,
+			in_stock: true,
+			available_units: 95,
+			batch_number: "ARN-990-2",
+			expiry_date: "2027-04-30"
+		}]
+	},
+	{
+		id: 5,
+		name: "Softin 10mg",
+		generic_name: "Loratadine",
+		category: "Antihistamine",
+		dosage_form: "Tablet",
+		strength: "10mg",
+		manufacturer: "Searle Pakistan",
+		prescription_required: false,
+		description: "Non-drowsy 24-hour relief from seasonal allergic rhinitis, sneezing, runny nose, and hives.",
+		side_effects: "Mild dry mouth, fatigue.",
+		pharmacies: [{
+			pharmacy_id: 1,
+			pharmacy_name: "Shaheen Chemist",
+			city: "Mianwali",
+			price: 95,
+			discounted_price: 90,
+			in_stock: true,
+			available_units: 120,
+			batch_number: "SFT-10-881",
+			expiry_date: "2028-01-31"
+		}]
+	},
+	{
+		id: 6,
+		name: "Brufen 400mg",
+		generic_name: "Ibuprofen",
+		category: "NSAID",
+		dosage_form: "Tablet",
+		strength: "400mg",
+		manufacturer: "Abbott Laboratories",
+		prescription_required: false,
+		description: "Anti-inflammatory painkiller for dental pain, post-surgical inflammation, joint stiffness, and fever.",
+		side_effects: "Indigestion, mild stomach cramps.",
+		pharmacies: [{
+			pharmacy_id: 1,
+			pharmacy_name: "Shaheen Chemist",
+			city: "Mianwali",
+			price: 85,
+			in_stock: true,
+			available_units: 210,
+			batch_number: "BRF-400-33",
+			expiry_date: "2027-09-30"
+		}]
+	}
+];
+export const INITIAL_CUSTOMER_ORDERS = [{
+	id: "ord-101",
+	order_number: "ORD-2026-9041",
+	pharmacy_id: 1,
+	pharmacy_name: "Shaheen Chemist",
+	items: [{
+		medicine_name: "Panadol Extra",
+		strength: "500mg / 65mg",
+		quantity: 2,
+		unit_price: 32
+	}, {
+		medicine_name: "Risek 20mg",
+		strength: "20mg",
+		quantity: 1,
+		unit_price: 225
+	}],
+	total_amount: 289,
+	fulfillment_type: "PICKUP",
+	status: "READY_FOR_PICKUP",
+	customer_name: "Regular Customer",
+	customer_phone: "+92 300 1234567",
+	created_at: "2026-11-04 09:15 AM"
+}, {
+	id: "ord-102",
+	order_number: "ORD-2026-8812",
+	pharmacy_id: 1,
+	pharmacy_name: "Shaheen Chemist",
+	items: [{
+		medicine_name: "Augmentin 625mg",
+		strength: "625mg",
+		quantity: 1,
+		unit_price: 360
+	}],
+	total_amount: 360,
+	fulfillment_type: "COD",
+	delivery_address: "House 14-B, PAF Colony, Mianwali",
+	status: "COMPLETED",
+	customer_name: "Regular Customer",
+	customer_phone: "+92 300 1234567",
+	created_at: "2026-11-02 04:30 PM"
+}];
+
+//# sourceMappingURL=data:application/json;base64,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QWM7Q0FDZCxrQkFBa0I7Q0FDbEIsUUFBUTtDQUNSLGVBQWU7Q0FDZixnQkFBZ0I7Q0FDaEIsWUFBWTtBQUNkLEdBQ0E7Q0FDRSxJQUFJO0NBQ0osY0FBYztDQUNkLGFBQWE7Q0FDYixlQUFlO0NBQ2YsT0FBTyxDQUNMO0VBQUUsZUFBZTtFQUFtQixVQUFVO0VBQVMsVUFBVTtFQUFHLFlBQVk7Q0FBTyxDQUN6RjtDQUNBLGNBQWM7Q0FDZCxrQkFBa0I7Q0FDbEIsa0JBQWtCO0NBQ2xCLFFBQVE7Q0FDUixlQUFlO0NBQ2YsZ0JBQWdCO0NBQ2hCLFlBQVk7QUFDZCxDQUNGIiwibmFtZXMiOltdLCJzb3VyY2VzIjpbIm1vY2tDYXRhbG9nLnRzIl0sInZlcnNpb24iOjMsInNvdXJjZXNDb250ZW50IjpbImV4cG9ydCBpbnRlcmZhY2UgTWVkaWNpbmVJdGVtIHtcbiAgaWQ6IG51bWJlcjtcbiAgbmFtZTogc3RyaW5nO1xuICBnZW5lcmljX25hbWU6IHN0cmluZztcbiAgY2F0ZWdvcnk6IHN0cmluZztcbiAgZG9zYWdlX2Zvcm06IHN0cmluZztcbiAgc3RyZW5ndGg6IHN0cmluZztcbiAgbWFudWZhY3R1cmVyOiBzdHJpbmc7XG4gIHByZXNjcmlwdGlvbl9yZXF1aXJlZDogYm9vbGVhbjtcbiAgZGVzY3JpcHRpb246IHN0cmluZztcbiAgc2lkZV9lZmZlY3RzPzogc3RyaW5nO1xuICBwaGFybWFjaWVzOiB7XG4gICAgcGhhcm1hY3lfaWQ6IG51bWJlcjtcbiAgICBwaGFybWFjeV9uYW1lOiBzdHJpbmc7XG4gICAgY2l0eTogc3RyaW5nO1xuICAgIHByaWNlOiBudW1iZXI7XG4gICAgZGlzY291bnRlZF9wcmljZT86IG51bWJlcjtcbiAgICBpbl9zdG9jazogYm9vbGVhbjtcbiAgICBhdmFpbGFibGVfdW5pdHM6IG51bWJlcjtcbiAgICBiYXRjaF9udW1iZXI6IHN0cmluZztcbiAgICBleHBpcnlfZGF0ZTogc3RyaW5nO1xuICB9W107XG59XG5cbmV4cG9ydCBpbnRlcmZhY2UgQ2FydEl0ZW0ge1xuICBtZWRpY2luZTogTWVkaWNpbmVJdGVtO1xuICBzZWxlY3RlZFBoYXJtYWN5SWQ6IG51bWJlcjtcbiAgcXVhbnRpdHk6IG51bWJlcjtcbn1cblxuZXhwb3J0IGludGVyZmFjZSBDdXN0b21lck9yZGVyIHtcbiAgaWQ6IHN0cmluZztcbiAgb3JkZXJfbnVtYmVyOiBzdHJpbmc7XG4gIHBoYXJtYWN5X2lkOiBudW1iZXI7XG4gIHBoYXJtYWN5X25hbWU6IHN0cmluZztcbiAgaXRlbXM6IHtcbiAgICBtZWRpY2luZV9uYW1lOiBzdHJpbmc7XG4gICAgc3RyZW5ndGg6IHN0cmluZztcbiAgICBxdWFudGl0eTogbnVtYmVyO1xuICAgIHVuaXRfcHJpY2U6IG51bWJlcjtcbiAgfVtdO1xuICB0b3RhbF9hbW91bnQ6IG51bWJlcjtcbiAgZnVsZmlsbG1lbnRfdHlwZTogJ1BJQ0tVUCcgfCAnQ09EJztcbiAgc3RhdHVzOiAnUEVORElOR19DT05GSVJNQVRJT04nIHwgJ1BSRVBBUklORycgfCAnUkVBRFlfRk9SX1BJQ0tVUCcgfCAnT1VUX0ZPUl9ERUxJVkVSWScgfCAnQ09NUExFVEVEJztcbiAgZGVsaXZlcnlfYWRkcmVzcz86IHN0cmluZztcbiAgY3VzdG9tZXJfbmFtZTogc3RyaW5nO1xuICBjdXN0b21lcl9waG9uZTogc3RyaW5nO1xuICBjcmVhdGVkX2F0OiBzdHJpbmc7XG59XG5cbmV4cG9ydCBjb25zdCBNT0NLX01FRElDSU5FUzogTWVkaWNpbmVJdGVtW10gPSBbXG4gIHtcbiAgICBpZDogMSxcbiAgICBuYW1lOiBcIlBhbmFkb2wgRXh0cmFcIixcbiAgICBnZW5lcmljX25hbWU6IFwiUGFyYWNldGFtb2wgKyBDYWZmZWluZVwiLFxuICAgIGNhdGVnb3J5OiBcIkFuYWxnZXNpYyAmIEFudGlweXJldGljXCIsXG4gICAgZG9zYWdlX2Zvcm06IFwiVGFibGV0XCIsXG4gICAgc3RyZW5ndGg6IFwiNTAwbWcgLyA2NW1nXCIsXG4gICAgbWFudWZhY3R1cmVyOiBcIkdTSyBQYWtpc3RhblwiLFxuICAgIHByZXNjcmlwdGlvbl9yZXF1aXJlZDogZmFsc2UsXG4gICAgZGVzY3JpcHRpb246IFwiRmFzdC1hY3RpbmcgcmVsaWVmIGZvciB0b3VnaCBoZWFkYWNoZXMsIG1pZ3JhaW5lcywgbXVzY2xlIGFjaGUsIHRvb3RoYWNoZSwgYW5kIGZldmVyLlwiLFxuICAgIHNpZGVfZWZmZWN0czogXCJNaWxkIG5hdXNlYSwgcmVzdGxlc3NuZXNzIGlmIHRha2VuIGxhdGUgZHVlIHRvIGNhZmZlaW5lLlwiLFxuICAgIHBoYXJtYWNpZXM6IFtcbiAgICAgIHtcbiAgICAgICAgcGhhcm1hY3lfaWQ6IDEsXG4gICAgICAgIHBoYXJtYWN5X25hbWU6IFwiU2hhaGVlbiBDaGVtaXN0XCIsXG4gICAgICAgIGNpdHk6IFwiTWlhbndhbGlcIixcbiAgICAgICAgcHJpY2U6IDM1LjAwLFxuICAgICAgICBkaXNjb3VudGVkX3ByaWNlOiAzMi4wMCxcbiAgICAgICAgaW5fc3RvY2s6IHRydWUsXG4gICAgICAgIGF2YWlsYWJsZV91bml0czogMTQwLFxuICAgICAgICBiYXRjaF9udW1iZXI6IFwiUE5ELTIwMjZBXCIsXG4gICAgICAgIGV4cGlyeV9kYXRlOiBcIjIwMjctMDgtMzFcIlxuICAgICAgfSxcbiAgICAgIHtcbiAgICAgICAgcGhhcm1hY3lfaWQ6IDIsXG4gICAgICAgIHBoYXJtYWN5X25hbWU6IFwiQWwtUmVobWFuIE1lZGljb3NlXCIsXG4gICAgICAgIGNpdHk6IFwiTWlhbndhbGlcIixcbiAgICAgICAgcHJpY2U6IDM1LjAwLFxuICAgICAgICBpbl9zdG9jazogdHJ1ZSxcbiAgICAgICAgYXZhaWxhYmxlX3VuaXRzOiA0NSxcbiAgICAgICAgYmF0Y2hfbnVtYmVyOiBcIlBORC0yMDI2QlwiLFxuICAgICAgICBleHBpcnlfZGF0ZTogXCIyMDI3LTA1LTE1XCJcbiAgICAgIH1cbiAgICBdXG4gIH0sXG4gIHtcbiAgICBpZDogMixcbiAgICBuYW1lOiBcIkF1Z21lbnRpbiA2MjVtZ1wiLFxuICAgIGdlbmVyaWNfbmFtZTogXCJBbW94aWNpbGxpbiArIENsYXZ1bGFuYXRlIFBvdGFzc2l1bVwiLFxuICAgIGNhdGVnb3J5OiBcIkFudGliaW90aWNzXCIsXG4gICAgZG9zYWdlX2Zvcm06IFwiVGFibGV0XCIsXG4gICAgc3RyZW5ndGg6IFwiNjI1bWdcIixcbiAgICBtYW51ZmFjdHVyZXI6IFwiR1NLIFBha2lzdGFuXCIsXG4gICAgcHJlc2NyaXB0aW9uX3JlcXVpcmVkOiB0cnVlLFxuICAgIGRlc2NyaXB0aW9uOiBcIkJyb2FkLXNwZWN0cnVtIGFudGliYWN0ZXJpYWwgdHJlYXRtZW50IGZvciByZXNwaXJhdG9yeSwgc2tpbiwgc29mdCB0aXNzdWUsIGFuZCB1cmluYXJ5IHRyYWN0IGluZmVjdGlvbnMuXCIsXG4gICAgc2lkZV9lZmZlY3RzOiBcIkRpYXJyaGVhLCBza2luIHJhc2gsIHN0b21hY2ggdXBzZXQuXCIsXG4gICAgcGhhcm1hY2llczogW1xuICAgICAge1xuICAgICAgICBwaGFybWFjeV9pZDogMSxcbiAgICAgICAgcGhhcm1hY3lfbmFtZTogXCJTaGFoZWVuIENoZW1pc3RcIixcbiAgICAgICAgY2l0eTogXCJNaWFud2FsaVwiLFxuICAgICAgICBwcmljZTogMzgwLjAwLFxuICAgICAgICBkaXNjb3VudGVkX3ByaWNlOiAzNjAuMDAsXG4gICAgICAgIGluX3N0b2NrOiB0cnVlLFxuICAgICAgICBhdmFpbGFibGVfdW5pdHM6IDg1LFxuICAgICAgICBiYXRjaF9udW1iZXI6IFwiQVVHLTYyNS04OFwiLFxuICAgICAgICBleHBpcnlfZGF0ZTogXCIyMDI3LTAyLTI4XCJcbiAgICAgIH0sXG4gICAgICB7XG4gICAgICAgIHBoYXJtYWN5X2lkOiAyLFxuICAgICAgICBwaGFybWFjeV9uYW1lOiBcIkFsLVJlaG1hbiBNZWRpY29zZVwiLFxuICAgICAgICBjaXR5OiBcIk1pYW53YWxpXCIsXG4gICAgICAgIHByaWNlOiAzOTUuMDAsXG4gICAgICAgIGluX3N0b2NrOiB0cnVlLFxuICAgICAgICBhdmFpbGFibGVfdW5pdHM6IDEyLFxuICAgICAgICBiYXRjaF9udW1iZXI6IFwiQVVHLTYyNS03N1wiLFxuICAgICAgICBleHBpcnlfZGF0ZTogXCIyMDI2LTEyLTMxXCJcbiAgICAgIH1cbiAgICBdXG4gIH0sXG4gIHtcbiAgICBpZDogMyxcbiAgICBuYW1lOiBcIlJpc2VrIDIwbWdcIixcbiAgICBnZW5lcmljX25hbWU6IFwiT21lcHJhem9sZVwiLFxuICAgIGNhdGVnb3J5OiBcIkdhc3Ryb2ludGVzdGluYWxcIixcbiAgICBkb3NhZ2VfZm9ybTogXCJDYXBzdWxlXCIsXG4gICAgc3RyZW5ndGg6IFwiMjBtZ1wiLFxuICAgIG1hbnVmYWN0dXJlcjogXCJHZXR6IFBoYXJtYVwiLFxuICAgIHByZXNjcmlwdGlvbl9yZXF1aXJlZDogZmFsc2UsXG4gICAgZGVzY3JpcHRpb246IFwiUHJvdG9uIHB1bXAgaW5oaWJpdG9yIChQUEkpIHJlZHVjaW5nIHN0b21hY2ggYWNpZCBwcm9kdWN0aW9uIGZvciBHRVJELCBhY2lkIHJlZmx1eCwgYW5kIHBlcHRpYyB1bGNlcnMuXCIsXG4gICAgc2lkZV9lZmZlY3RzOiBcIkhlYWRhY2hlLCBhYmRvbWluYWwgcGFpbiwgZmxhdHVsZW5jZS5cIixcbiAgICBwaGFybWFjaWVzOiBbXG4gICAgICB7XG4gICAgICAgIHBoYXJtYWN5X2lkOiAxLFxuICAgICAgICBwaGFybWFjeV9uYW1lOiBcIlNoYWhlZW4gQ2hlbWlzdFwiLFxuICAgICAgICBjaXR5OiBcIk1pYW53YWxpXCIsXG4gICAgICAgIHByaWNlOiAyNDAuMDAsXG4gICAgICAgIGRpc2NvdW50ZWRfcHJpY2U6IDIyNS4wMCxcbiAgICAgICAgaW5fc3RvY2s6IHRydWUsXG4gICAgICAgIGF2YWlsYWJsZV91bml0czogNjAsXG4gICAgICAgIGJhdGNoX251bWJlcjogXCJSU0stMjAtNDEwXCIsXG4gICAgICAgIGV4cGlyeV9kYXRlOiBcIjIwMjctMTEtMzBcIlxuICAgICAgfVxuICAgIF1cbiAgfSxcbiAge1xuICAgIGlkOiA0LFxuICAgIG5hbWU6IFwiQXJpbmFjIEZvcnRlXCIsXG4gICAgZ2VuZXJpY19uYW1lOiBcIklidXByb2ZlbiArIFBzZXVkb2VwaGVkcmluZSBIQ2xcIixcbiAgICBjYXRlZ29yeTogXCJDb2xkICYgU2ludXNcIixcbiAgICBkb3NhZ2VfZm9ybTogXCJUYWJsZXRcIixcbiAgICBzdHJlbmd0aDogXCI0MDBtZyAvIDYwbWdcIixcbiAgICBtYW51ZmFjdHVyZXI6IFwiQWJib3R0IExhYm9yYXRvcmllc1wiLFxuICAgIHByZXNjcmlwdGlvbl9yZXF1aXJlZDogZmFsc2UsXG4gICAgZGVzY3JpcHRpb246IFwiTXVsdGktc3ltcHRvbSByZWxpZWYgZm9yIHNpbnVzIGNvbmdlc3Rpb24sIHNpbnVzIGhlYWRhY2hlLCBuYXNhbCBzd2VsbGluZywgYW5kIGZldmVyLlwiLFxuICAgIHNpZGVfZWZmZWN0czogXCJEaXp6aW5lc3MsIHNsZWVwbGVzc25lc3MsIGRyeSBtb3V0aC5cIixcbiAgICBwaGFybWFjaWVzOiBbXG4gICAgICB7XG4gICAgICAgIHBoYXJtYWN5X2lkOiAxLFxuICAgICAgICBwaGFybWFjeV9uYW1lOiBcIlNoYWhlZW4gQ2hlbWlzdFwiLFxuICAgICAgICBjaXR5OiBcIk1pYW53YWxpXCIsXG4gICAgICAgIHByaWNlOiAxMTAuMDAsXG4gICAgICAgIGluX3N0b2NrOiB0cnVlLFxuICAgICAgICBhdmFpbGFibGVfdW5pdHM6IDk1LFxuICAgICAgICBiYXRjaF9udW1iZXI6IFwiQVJOLTk5MC0yXCIsXG4gICAgICAgIGV4cGlyeV9kYXRlOiBcIjIwMjctMDQtMzBcIlxuICAgICAgfVxuICAgIF1cbiAgfSxcbiAge1xuICAgIGlkOiA1LFxuICAgIG5hbWU6IFwiU29mdGluIDEwbWdcIixcbiAgICBnZW5lcmljX25hbWU6IFwiTG9yYXRhZGluZVwiLFxuICAgIGNhdGVnb3J5OiBcIkFudGloaXN0YW1pbmVcIixcbiAgICBkb3NhZ2VfZm9ybTogXCJUYWJsZXRcIixcbiAgICBzdHJlbmd0aDogXCIxMG1nXCIsXG4gICAgbWFudWZhY3R1cmVyOiBcIlNlYXJsZSBQYWtpc3RhblwiLFxuICAgIHByZXNjcmlwdGlvbl9yZXF1aXJlZDogZmFsc2UsXG4gICAgZGVzY3JpcHRpb246IFwiTm9uLWRyb3dzeSAyNC1ob3VyIHJlbGllZiBmcm9tIHNlYXNvbmFsIGFsbGVyZ2ljIHJoaW5pdGlzLCBzbmVlemluZywgcnVubnkgbm9zZSwgYW5kIGhpdmVzLlwiLFxuICAgIHNpZGVfZWZmZWN0czogXCJNaWxkIGRyeSBtb3V0aCwgZmF0aWd1ZS5cIixcbiAgICBwaGFybWFjaWVzOiBbXG4gICAgICB7XG4gICAgICAgIHBoYXJtYWN5X2lkOiAxLFxuICAgICAgICBwaGFybWFjeV9uYW1lOiBcIlNoYWhlZW4gQ2hlbWlzdFwiLFxuICAgICAgICBjaXR5OiBcIk1pYW53YWxpXCIsXG4gICAgICAgIHByaWNlOiA5NS4wMCxcbiAgICAgICAgZGlzY291bnRlZF9wcmljZTogOTAuMDAsXG4gICAgICAgIGluX3N0b2NrOiB0cnVlLFxuICAgICAgICBhdmFpbGFibGVfdW5pdHM6IDEyMCxcbiAgICAgICAgYmF0Y2hfbnVtYmVyOiBcIlNGVC0xMC04ODFcIixcbiAgICAgICAgZXhwaXJ5X2RhdGU6IFwiMjAyOC0wMS0zMVwiXG4gICAgICB9XG4gICAgXVxuICB9LFxuICB7XG4gICAgaWQ6IDYsXG4gICAgbmFtZTogXCJCcnVmZW4gNDAwbWdcIixcbiAgICBnZW5lcmljX25hbWU6IFwiSWJ1cHJvZmVuXCIsXG4gICAgY2F0ZWdvcnk6IFwiTlNBSURcIixcbiAgICBkb3NhZ2VfZm9ybTogXCJUYWJsZXRcIixcbiAgICBzdHJlbmd0aDogXCI0MDBtZ1wiLFxuICAgIG1hbnVmYWN0dXJlcjogXCJBYmJvdHQgTGFib3JhdG9yaWVzXCIsXG4gICAgcHJlc2NyaXB0aW9uX3JlcXVpcmVkOiBmYWxzZSxcbiAgICBkZXNjcmlwdGlvbjogXCJBbnRpLWluZmxhbW1hdG9yeSBwYWlua2lsbGVyIGZvciBkZW50YWwgcGFpbiwgcG9zdC1zdXJnaWNhbCBpbmZsYW1tYXRpb24sIGpvaW50IHN0aWZmbmVzcywgYW5kIGZldmVyLlwiLFxuICAgIHNpZGVfZWZmZWN0czogXCJJbmRpZ2VzdGlvbiwgbWlsZCBzdG9tYWNoIGNyYW1wcy5cIixcbiAgICBwaGFybWFjaWVzOiBbXG4gICAgICB7XG4gICAgICAgIHBoYXJtYWN5X2lkOiAxLFxuICAgICAgICBwaGFybWFjeV9uYW1lOiBcIlNoYWhlZW4gQ2hlbWlzdFwiLFxuICAgICAgICBjaXR5OiBcIk1pYW53YWxpXCIsXG4gICAgICAgIHByaWNlOiA4NS4wMCxcbiAgICAgICAgaW5fc3RvY2s6IHRydWUsXG4gICAgICAgIGF2YWlsYWJsZV91bml0czogMjEwLFxuICAgICAgICBiYXRjaF9udW1iZXI6IFwiQlJGLTQwMC0zM1wiLFxuICAgICAgICBleHBpcnlfZGF0ZTogXCIyMDI3LTA5LTMwXCJcbiAgICAgIH1cbiAgICBdXG4gIH1cbl07XG5cbmV4cG9ydCBjb25zdCBJTklUSUFMX0NVU1RPTUVSX09SREVSUzogQ3VzdG9tZXJPcmRlcltdID0gW1xuICB7XG4gICAgaWQ6IFwib3JkLTEwMVwiLFxuICAgIG9yZGVyX251bWJlcjogXCJPUkQtMjAyNi05MDQxXCIsXG4gICAgcGhhcm1hY3lfaWQ6IDEsXG4gICAgcGhhcm1hY3lfbmFtZTogXCJTaGFoZWVuIENoZW1pc3RcIixcbiAgICBpdGVtczogW1xuICAgICAgeyBtZWRpY2luZV9uYW1lOiBcIlBhbmFkb2wgRXh0cmFcIiwgc3RyZW5ndGg6IFwiNTAwbWcgLyA2NW1nXCIsIHF1YW50aXR5OiAyLCB1bml0X3ByaWNlOiAzMi4wMCB9LFxuICAgICAgeyBtZWRpY2luZV9uYW1lOiBcIlJpc2VrIDIwbWdcIiwgc3RyZW5ndGg6IFwiMjBtZ1wiLCBxdWFudGl0eTogMSwgdW5pdF9wcmljZTogMjI1LjAwIH1cbiAgICBdLFxuICAgIHRvdGFsX2Ftb3VudDogMjg5LjAwLFxuICAgIGZ1bGZpbGxtZW50X3R5cGU6IFwiUElDS1VQXCIsXG4gICAgc3RhdHVzOiBcIlJFQURZX0ZPUl9QSUNLVVBcIixcbiAgICBjdXN0b21lcl9uYW1lOiBcIlJlZ3VsYXIgQ3VzdG9tZXJcIixcbiAgICBjdXN0b21lcl9waG9uZTogXCIrOTIgMzAwIDEyMzQ1NjdcIixcbiAgICBjcmVhdGVkX2F0OiBcIjIwMjYtMTEtMDQgMDk6MTUgQU1cIlxuICB9LFxuICB7XG4gICAgaWQ6IFwib3JkLTEwMlwiLFxuICAgIG9yZGVyX251bWJlcjogXCJPUkQtMjAyNi04ODEyXCIsXG4gICAgcGhhcm1hY3lfaWQ6IDEsXG4gICAgcGhhcm1hY3lfbmFtZTogXCJTaGFoZWVuIENoZW1pc3RcIixcbiAgICBpdGVtczogW1xuICAgICAgeyBtZWRpY2luZV9uYW1lOiBcIkF1Z21lbnRpbiA2MjVtZ1wiLCBzdHJlbmd0aDogXCI2MjVtZ1wiLCBxdWFudGl0eTogMSwgdW5pdF9wcmljZTogMzYwLjAwIH1cbiAgICBdLFxuICAgIHRvdGFsX2Ftb3VudDogMzYwLjAwLFxuICAgIGZ1bGZpbGxtZW50X3R5cGU6IFwiQ09EXCIsXG4gICAgZGVsaXZlcnlfYWRkcmVzczogXCJIb3VzZSAxNC1CLCBQQUYgQ29sb255LCBNaWFud2FsaVwiLFxuICAgIHN0YXR1czogXCJDT01QTEVURURcIixcbiAgICBjdXN0b21lcl9uYW1lOiBcIlJlZ3VsYXIgQ3VzdG9tZXJcIixcbiAgICBjdXN0b21lcl9waG9uZTogXCIrOTIgMzAwIDEyMzQ1NjdcIixcbiAgICBjcmVhdGVkX2F0OiBcIjIwMjYtMTEtMDIgMDQ6MzAgUE1cIlxuICB9XG5dO1xuIl19

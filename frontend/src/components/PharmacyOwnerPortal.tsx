@@ -1,15 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Plus, 
+  Minus,
+  Trash2, 
   Clock, 
   ShoppingCart, 
   Users, 
-  Search, 
   CheckCircle2, 
   Printer, 
   ArrowUpRight, 
   ChevronRight,
-  RefreshCw
+  RefreshCw,
+  Barcode,
+  Phone,
+  PhoneCall,
+  ChevronDown,
+  X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import apiClient from '../api/client';
@@ -60,6 +66,29 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
     fetchLivePharmacyData();
   }, [activeTab]);
 
+  // Phone Confirmation Call Terminal State
+  const [callingOrderId, setCallingOrderId] = useState<number | null>(null);
+  const [callOutcome, setCallOutcome] = useState<string>('CONFIRMED');
+  const [callNotes, setCallNotes] = useState<string>('');
+  const [expandedHistoryOrderId, setExpandedHistoryOrderId] = useState<number | null>(null);
+
+  const handleRecordCallOutcome = async (orderId: number) => {
+    setActionLoadingId(orderId);
+    try {
+      await apiClient.post(`/orders/${orderId}/record-call/`, {
+        call_outcome: callOutcome,
+        call_notes: callNotes.trim(),
+      });
+      setCallingOrderId(null);
+      setCallNotes('');
+      await fetchLivePharmacyData();
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'Failed to record call outcome.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
   const handleOrderAction = async (orderId: number, action: string) => {
     setActionLoadingId(orderId);
     try {
@@ -86,13 +115,18 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
 
   // POS State
   const [posSearch, setPosSearch] = useState('');
+  const [posCategoryFilter, setPosCategoryFilter] = useState('ALL');
+  const [discountType, setDiscountType] = useState<'percent' | 'fixed'>('percent');
+  const [discountPercent, setDiscountPercent] = useState<number>(5);
+  const [discountFixed, setDiscountFixed] = useState<number>(0);
+  const [cashTendered, setCashTendered] = useState<number>(350);
+  const [posReceiptModal, setPosReceiptModal] = useState<boolean>(false);
+  const [lastCompletedSale, setLastCompletedSale] = useState<any>(null);
+
   const [posCart, setPosCart] = useState<{ id: number; name: string; batch: string; price: number; qty: number }[]>([
     { id: 1, name: 'Panadol Extra 500mg', batch: 'PND-2026A', price: 35, qty: 2 },
     { id: 2, name: 'Risek 20mg Capsule', batch: 'RSK-20-410', price: 240, qty: 1 }
   ]);
-  const [discountPercent, setDiscountPercent] = useState<number>(5);
-  const [cashTendered, setCashTendered] = useState<number>(350);
-  const [posReceiptModal, setPosReceiptModal] = useState<boolean>(false);
 
   // Stock In Modal State
   const [stockInModal, setStockInModal] = useState(false);
@@ -136,11 +170,13 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
 
   // POS calculations
   const posSubtotal = posCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
-  const discountAmount = Math.round((posSubtotal * discountPercent) / 100);
-  const posTotal = posSubtotal - discountAmount;
+  const discountAmount = discountType === 'percent'
+    ? Math.round((posSubtotal * discountPercent) / 100)
+    : Math.min(posSubtotal, discountFixed);
+  const posTotal = Math.max(0, posSubtotal - discountAmount);
   const changeDue = Math.max(0, cashTendered - posTotal);
 
-  const addPosItem = (item: typeof inventory[0]) => {
+  const addPosItem = (item: any) => {
     setPosCart(prev => {
       const exists = prev.find(p => p.id === item.id);
       if (exists) {
@@ -148,6 +184,56 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
       }
       return [...prev, { id: item.id, name: item.name, batch: item.batch, price: item.price, qty: 1 }];
     });
+  };
+
+  const updatePosQty = (id: number, delta: number) => {
+    setPosCart(prev => prev.map(item => {
+      if (item.id === id) {
+        const newQty = item.qty + delta;
+        return newQty > 0 ? { ...item, qty: newQty } : null;
+      }
+      return item;
+    }).filter(Boolean) as typeof posCart);
+  };
+
+  const removePosItem = (id: number) => {
+    setPosCart(prev => prev.filter(p => p.id !== id));
+  };
+
+  const clearPosCart = () => {
+    setPosCart([]);
+    setCashTendered(0);
+  };
+
+  const handleBarcodeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!posSearch.trim()) return;
+    const q = posSearch.trim().toLowerCase();
+    const match = displayInventory.find(i => 
+      i.name.toLowerCase().includes(q) || 
+      i.batch.toLowerCase().includes(q)
+    );
+    if (match) {
+      addPosItem(match);
+      setPosSearch('');
+    }
+  };
+
+  const handleCompletePosSale = () => {
+    if (posCart.length === 0) return;
+    setLastCompletedSale({
+      invoiceNumber: `INV-${Date.now().toString().slice(-5)}`,
+      date: new Date().toLocaleString(),
+      items: [...posCart],
+      subtotal: posSubtotal,
+      discount: discountAmount,
+      discountPercent: discountType === 'percent' ? discountPercent : null,
+      total: posTotal,
+      tendered: cashTendered,
+      change: changeDue,
+      cashier: user?.username || 'Cashier'
+    });
+    setPosReceiptModal(true);
   };
 
   const handleStockInSubmit = (e: React.FormEvent) => {
@@ -205,39 +291,100 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
         </button>
       </div>
 
-      {/* Internal Navigation Sub-Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-3">
-        <div className="flex items-center space-x-1.5 overflow-x-auto text-xs font-semibold">
+      {/* SaaS Workspace Header & Categorized Navigation (Zero horizontal scrolling) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="text-lg font-black text-[#172B35] tracking-tight">Pharmacy Operations Console</h2>
+            <p className="text-xs text-[#718096]">Unified ERP suite for dispensary inventory, counter billing, and marketplace orders.</p>
+          </div>
+          <span className="text-xs font-bold px-3 py-1 rounded-xl bg-[#159B72]/10 text-[#087653] self-start sm:self-auto border border-[#159B72]/20">
+            {user?.pharmacy?.name || 'Shaheen Chemist'}
+          </span>
+        </div>
+
+        {/* Primary Functional Suites */}
+        <div className="flex flex-wrap gap-2 text-xs font-bold">
           {[
             { id: 'overview', label: 'Overview' },
-            { id: 'inventory', label: 'Medicine Inventory' },
-            { id: 'stock_in', label: 'Stock In' },
-            { id: 'stock_out', label: 'Stock Out' },
-            { id: 'batches', label: 'FEFO Batches' },
-            { id: 'expiry', label: 'Expiry Alerts' },
-            { id: 'low_stock', label: 'Low-Stock Alerts' },
-            { id: 'pos', label: 'Point of Sale (POS)' },
-            { id: 'sales_history', label: 'Sales History' },
-            { id: 'online_orders', label: 'Online Orders' },
-            { id: 'suppliers', label: 'Suppliers' },
-            { id: 'purchases', label: 'Purchases' },
-            { id: 'expenses', label: 'Expenses' },
-            { id: 'reports', label: 'P&L Reports' },
-            { id: 'staff', label: 'Employees & RBAC' },
-            { id: 'profile', label: 'Store Profile' },
-            { id: 'subscription', label: 'SaaS Billing' }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => selectTab(tab.id)}
-              className={`px-3 py-2 rounded-xl whitespace-nowrap transition ${
-                activeTab === tab.id ? 'bg-[#159B72] text-white font-bold shadow-xs' : 'text-[#718096] hover:bg-slate-100'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+            { id: 'pos', label: 'Counter POS & Billing' },
+            { id: 'inventory', label: 'Inventory & Batches' },
+            { id: 'online_orders', label: 'Marketplace Orders', count: liveOrders.filter(o => o.status === 'PENDING').length },
+            { id: 'profile', label: 'Store & GPS Location' },
+            { id: 'staff', label: 'Staff & Roles' },
+            { id: 'financials', label: 'P&L & Accounting' }
+          ].map(module => {
+            const isSelected = activeTab === module.id || 
+              (module.id === 'inventory' && ['inventory', 'stock_in', 'stock_out', 'batches', 'expiry', 'low_stock'].includes(activeTab)) ||
+              (module.id === 'financials' && ['financials', 'sales_history', 'suppliers', 'purchases', 'expenses', 'reports', 'subscription'].includes(activeTab));
+
+            return (
+              <button
+                key={module.id}
+                onClick={() => selectTab(module.id)}
+                className={`px-3.5 py-2 rounded-xl transition flex items-center space-x-1.5 ${
+                  isSelected 
+                    ? 'bg-[#159B72] text-white shadow-xs' 
+                    : 'bg-[#F7FAF9] text-[#718096] hover:bg-slate-100 hover:text-[#172B35] border border-slate-200/60'
+                }`}
+              >
+                <span>{module.label}</span>
+                {Boolean(module.count) && (
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${isSelected ? 'bg-white text-[#159B72]' : 'bg-rose-500 text-white'}`}>
+                    {module.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
+
+        {/* Secondary Sub-Tabs for Nested Modules (Wraps cleanly, zero horizontal scroll) */}
+        {(['inventory', 'stock_in', 'stock_out', 'batches', 'expiry', 'low_stock'].includes(activeTab)) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs">
+            <span className="text-[11px] font-bold text-[#718096] mr-2">Inventory Views:</span>
+            {[
+              { id: 'inventory', label: 'All Catalog Items' },
+              { id: 'stock_in', label: 'Inward Restock' },
+              { id: 'batches', label: 'FEFO Batches' },
+              { id: 'expiry', label: 'Expiry Alerts (<60d)' },
+              { id: 'low_stock', label: 'Low-Stock Alerts' }
+            ].map(sub => (
+              <button
+                key={sub.id}
+                onClick={() => selectTab(sub.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                  activeTab === sub.id ? 'bg-[#172B35] text-white' : 'text-[#718096] hover:bg-slate-100'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {(['financials', 'sales_history', 'suppliers', 'purchases', 'expenses', 'reports', 'subscription'].includes(activeTab)) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs">
+            <span className="text-[11px] font-bold text-[#718096] mr-2">Financial Tools:</span>
+            {[
+              { id: 'reports', label: 'P&L Statement' },
+              { id: 'sales_history', label: 'Counter Sales Trail' },
+              { id: 'suppliers', label: 'Distributors & Suppliers' },
+              { id: 'purchases', label: 'Purchase Invoices' },
+              { id: 'subscription', label: 'SaaS Subscription' }
+            ].map(sub => (
+              <button
+                key={sub.id}
+                onClick={() => selectTab(sub.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                  activeTab === sub.id ? 'bg-[#172B35] text-white' : 'text-[#718096] hover:bg-slate-100'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* SECTION 1: OVERVIEW */}
@@ -653,47 +800,100 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
         </div>
       )}
 
-      {/* SECTION 7: POINT OF SALE (POS) */}
+      {/* SECTION 7: POINT OF SALE (POS) & COMMERCIAL BILLING TERMINAL */}
       {activeTab === 'pos' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           
-          {/* Medicine Catalog for Cashier */}
+          {/* Left Column: Barcode Scanning, Category Filter & Medicine Catalog (7 Cols) */}
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-base text-[#172B35]">Physical Counter POS Terminal</h3>
-              <span className="text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-bold">
+            
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-black text-base text-[#172B35] flex items-center space-x-2">
+                  <ShoppingCart className="w-5 h-5 text-[#159B72]" />
+                  <span>Counter POS Billing Terminal</span>
+                </h3>
+                <p className="text-xs text-[#718096]">Rapid walk-in medicine lookup and barcode billing.</p>
+              </div>
+              <span className="text-xs text-[#087653] bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl font-bold self-start sm:self-auto">
                 Cashier: {user?.username}
               </span>
             </div>
 
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#718096] absolute left-3.5 top-1/2 transform -translate-y-1/2" />
+            {/* Barcode & Search Input with Fast Enter Quick-Add */}
+            <form onSubmit={handleBarcodeSubmit} className="relative">
+              <Barcode className="w-4 h-4 text-[#718096] absolute left-3.5 top-1/2 transform -translate-y-1/2" />
               <input
                 type="text"
                 value={posSearch}
                 onChange={(e) => setPosSearch(e.target.value)}
-                placeholder="Scan barcode or type medicine name..."
-                className="w-full pl-10 pr-4 py-2 text-xs bg-[#F7FAF9] border border-slate-200 rounded-xl"
+                placeholder="Scan barcode or type medicine name (Press Enter to quick-add)..."
+                className="w-full pl-10 pr-20 py-2.5 text-xs bg-[#F7FAF9] border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#159B72]/30 focus:border-[#159B72] transition"
               />
+              <button
+                type="submit"
+                className="absolute right-2 top-1/2 transform -translate-y-1/2 px-2.5 py-1 rounded-lg bg-[#159B72] hover:bg-[#087653] text-white text-[11px] font-bold transition"
+              >
+                Enter
+              </button>
+            </form>
+
+            {/* Category Filter Chips */}
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {['ALL', 'Analgesic', 'Antibiotic', 'Gastro', 'Cold & Sinus', 'Vitamins'].map(cat => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setPosCategoryFilter(cat)}
+                  className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition ${
+                    posCategoryFilter === cat 
+                      ? 'bg-[#159B72] text-white font-bold' 
+                      : 'bg-slate-50 text-[#718096] hover:bg-slate-100 border border-slate-200/60'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
             </div>
 
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {inventory
-                .filter(i => i.name.toLowerCase().includes(posSearch.toLowerCase()))
+            {/* Medicine Inventory List */}
+            <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+              {displayInventory
+                .filter(i => {
+                  const q = posSearch.toLowerCase();
+                  const matchesSearch = i.name.toLowerCase().includes(q) || i.batch.toLowerCase().includes(q);
+                  const matchesCat = posCategoryFilter === 'ALL' || i.category.toLowerCase().includes(posCategoryFilter.toLowerCase());
+                  return matchesSearch && matchesCat;
+                })
                 .map(item => (
-                  <div key={item.id} className="p-3 rounded-xl border border-slate-100 hover:border-[#159B72] bg-[#F7FAF9] flex items-center justify-between transition">
-                    <div>
-                      <div className="font-bold text-xs text-[#172B35]">{item.name}</div>
-                      <span className="text-[10px] text-[#718096]">Batch: {item.batch} • Avail: {item.available}</span>
+                  <div 
+                    key={item.id} 
+                    className="p-3 rounded-xl border border-slate-100 hover:border-[#159B72] bg-[#F7FAF9] flex items-center justify-between transition group"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-xs text-[#172B35] group-hover:text-[#159B72] transition">
+                        {item.name}
+                      </div>
+                      <div className="flex items-center space-x-2 text-[10px] text-[#718096]">
+                        <span className="font-mono">Batch: {item.batch}</span>
+                        <span>•</span>
+                        <span className="text-emerald-700 font-bold">{item.available} in stock</span>
+                        <span>•</span>
+                        <span>Exp: {item.expiry}</span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center space-x-2">
-                      <span className="font-black text-xs text-[#159B72]">Rs {item.price}</span>
+                    <div className="flex items-center space-x-3">
+                      <span className="font-black text-xs text-[#159B72]">
+                        Rs {item.price.toFixed(2)}
+                      </span>
                       <button
+                        type="button"
                         onClick={() => addPosItem(item)}
-                        className="px-3 py-1 rounded-lg bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs"
+                        className="px-3 py-1.5 rounded-lg bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs flex items-center space-x-1"
                       >
-                        + Add
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add</span>
                       </button>
                     </div>
                   </div>
@@ -701,30 +901,71 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
             </div>
           </div>
 
-          {/* POS Bill / Invoice Receipt Drawer */}
+          {/* Right Column: Walk-in Cash Bill & Payment Controls (5 Cols) */}
           <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="font-bold text-sm text-[#172B35]">Walk-in Cash Invoice</h3>
-              <span className="text-xs font-mono text-[#718096]">#POS-{Date.now().toString().slice(-4)}</span>
+            
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-black text-sm text-[#172B35]">Walk-in Cash Invoice</h3>
+                <span className="text-[11px] text-[#718096] font-mono">Invoice #{Date.now().toString().slice(-5)}</span>
+              </div>
+              {posCart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearPosCart}
+                  className="text-xs text-rose-600 hover:text-rose-800 font-bold"
+                >
+                  Clear Cart
+                </button>
+              )}
             </div>
 
+            {/* Cart Items List with Quantity Steppers */}
             {posCart.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#718096]">No items scanned yet. Add items from the catalog.</div>
+              <div className="p-8 text-center text-xs text-[#718096] space-y-2 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                <ShoppingCart className="w-6 h-6 mx-auto text-slate-300" />
+                <p className="font-bold text-[#172B35]">Bill is Empty</p>
+                <p className="text-[11px]">Scan or click medicines on the left to start billing.</p>
+              </div>
             ) : (
-              <div className="space-y-2 text-xs divide-y divide-slate-100">
+              <div className="space-y-2 max-h-56 overflow-y-auto divide-y divide-slate-100 pr-1">
                 {posCart.map(item => (
-                  <div key={item.id} className="pt-2 flex justify-between items-center">
-                    <div>
-                      <span className="font-bold text-[#172B35]">{item.name}</span>
-                      <span className="text-[10px] text-[#718096] block">Rs {item.price} x {item.qty}</span>
+                  <div key={item.id} className="pt-2 flex items-center justify-between text-xs">
+                    <div className="space-y-0.5 max-w-[160px]">
+                      <div className="font-bold text-[#172B35] truncate">{item.name}</div>
+                      <div className="text-[10px] text-[#718096]">Rs {item.price} each • Batch: {item.batch}</div>
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="font-bold">Rs {item.price * item.qty}</span>
+
+                    {/* Quantity Stepper [-] qty [+] */}
+                    <div className="flex items-center space-x-1.5">
                       <button
-                        onClick={() => setPosCart(posCart.filter(p => p.id !== item.id))}
-                        className="text-rose-500 font-bold text-xs"
+                        type="button"
+                        onClick={() => updatePosQty(item.id, -1)}
+                        className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-[#172B35] flex items-center justify-center font-bold"
                       >
-                        ×
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="w-6 text-center font-bold text-xs">{item.qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => updatePosQty(item.id, 1)}
+                        className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-[#172B35] flex items-center justify-center font-bold"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center space-x-2">
+                      <span className="font-black text-[#172B35] w-14 text-right">
+                        Rs {item.price * item.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removePosItem(item.id)}
+                        className="text-slate-400 hover:text-rose-600 p-1"
+                        title="Remove"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -732,48 +973,145 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
               </div>
             )}
 
-            {/* Totaling */}
+            {/* Calculations & Discounts */}
             <div className="border-t border-slate-200 pt-3 space-y-2 text-xs">
               <div className="flex justify-between text-[#718096]">
-                <span>Gross Amount:</span>
+                <span>Gross Subtotal:</span>
                 <span className="font-semibold text-[#172B35]">Rs {posSubtotal}</span>
               </div>
 
-              <div className="flex justify-between items-center text-[#718096]">
-                <span>Discount (%):</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={discountPercent}
-                  onChange={(e) => setDiscountPercent(Number(e.target.value))}
-                  className="w-16 px-2 py-1 text-right bg-[#F7FAF9] border border-slate-200 rounded-lg text-xs"
-                />
+              {/* Discount Controls: % or PKR */}
+              <div className="space-y-1.5 bg-[#F7FAF9] p-2.5 rounded-xl border border-slate-200">
+                <div className="flex items-center justify-between text-[11px] font-bold text-[#718096]">
+                  <span>Customer Discount:</span>
+                  <div className="flex space-x-1">
+                    <button
+                      type="button"
+                      onClick={() => setDiscountType('percent')}
+                      className={`px-2 py-0.5 rounded text-[10px] ${discountType === 'percent' ? 'bg-[#159B72] text-white font-bold' : 'bg-slate-200'}`}
+                    >
+                      %
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiscountType('fixed')}
+                      className={`px-2 py-0.5 rounded text-[10px] ${discountType === 'fixed' ? 'bg-[#159B72] text-white font-bold' : 'bg-slate-200'}`}
+                    >
+                      PKR
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex space-x-1">
+                    {[0, 5, 10, 15].map(pct => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => { setDiscountType('percent'); setDiscountPercent(pct); }}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                          discountType === 'percent' && discountPercent === pct 
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300' 
+                            : 'bg-white text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+
+                  {discountType === 'percent' ? (
+                    <div className="flex items-center space-x-1">
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={discountPercent}
+                        onChange={(e) => setDiscountPercent(Math.max(0, Number(e.target.value)))}
+                        className="w-14 px-2 py-1 text-right bg-white border border-slate-200 rounded-lg text-xs font-bold"
+                      />
+                      <span className="text-[10px] text-slate-500">%</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center space-x-1">
+                      <span className="text-[10px] text-slate-500">Rs</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={discountFixed}
+                        onChange={(e) => setDiscountFixed(Math.max(0, Number(e.target.value)))}
+                        className="w-16 px-2 py-1 text-right bg-white border border-slate-200 rounded-lg text-xs font-bold"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
 
+              {/* Net Payable Total */}
               <div className="flex justify-between font-black text-sm text-[#172B35] border-t border-slate-100 pt-2">
-                <span>Net Payable:</span>
-                <span className="text-[#159B72]">Rs {posTotal}</span>
+                <span>Net Total Payable:</span>
+                <span className="text-base text-[#159B72]">Rs {posTotal}</span>
               </div>
 
-              <div className="flex justify-between items-center pt-1">
-                <span className="font-bold text-[#718096]">Cash Tendered:</span>
-                <input
-                  type="number"
-                  value={cashTendered}
-                  onChange={(e) => setCashTendered(Number(e.target.value))}
-                  className="w-24 px-2 py-1 text-right bg-emerald-50 border border-emerald-200 rounded-lg font-bold text-xs text-emerald-900"
-                />
-              </div>
+              {/* Cash Received & Quick Tender Presets */}
+              <div className="space-y-1.5 pt-1">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-[#718096]">Cash Tendered:</span>
+                  <div className="flex items-center space-x-1">
+                    <span className="text-xs font-bold text-slate-500">Rs</span>
+                    <input
+                      type="number"
+                      value={cashTendered}
+                      onChange={(e) => setCashTendered(Number(e.target.value))}
+                      className="w-24 px-2.5 py-1 text-right bg-emerald-50 border border-emerald-300 rounded-lg font-black text-xs text-emerald-900"
+                    />
+                  </div>
+                </div>
 
-              <div className="flex justify-between text-xs font-bold text-[#172B35]">
-                <span>Change to Return:</span>
-                <span className="text-emerald-700">Rs {changeDue}</span>
+                {/* Quick Tender Buttons */}
+                <div className="flex flex-wrap gap-1 justify-end pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setCashTendered(posTotal)}
+                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
+                  >
+                    Exact
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCashTendered(500)}
+                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
+                  >
+                    500
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCashTendered(1000)}
+                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
+                  >
+                    1,000
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCashTendered(5000)}
+                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
+                  >
+                    5,000
+                  </button>
+                </div>
+
+                {/* Change Due Display */}
+                <div className="flex justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 font-bold text-xs">
+                  <span className="text-emerald-900">Change Due to Customer:</span>
+                  <span className="text-sm font-black text-[#087653]">Rs {changeDue}</span>
+                </div>
               </div>
             </div>
 
+            {/* Complete Sale CTA */}
             <button
-              onClick={() => setPosReceiptModal(true)}
+              type="button"
+              onClick={handleCompletePosSale}
               disabled={posCart.length === 0}
               className="w-full py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] disabled:opacity-50 text-white font-bold text-xs shadow-sm transition flex items-center justify-center space-x-1.5"
             >
@@ -855,10 +1193,11 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {liveOrders.map((ord: any) => {
                 const statusPills: Record<string, { label: string; color: string }> = {
-                  PENDING: { label: 'Awaiting Chemist Decision', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+                  PENDING_PHONE_CONFIRMATION: { label: 'Pending Phone Confirmation', color: 'bg-amber-50 text-amber-900 border-amber-300 font-bold' },
+                  CONFIRMED: { label: 'Call Confirmed (Stock Reserved)', color: 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold' },
                   ACCEPTED: { label: 'Accepted (Stock Reserved)', color: 'bg-blue-50 text-blue-800 border-blue-200' },
-                  PREPARING: { label: 'Packaging Batch', color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
-                  READY_FOR_PICKUP: { label: 'Ready for Counter Handover', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+                  PREPARING: { label: 'Packaging Batches', color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+                  READY_FOR_PICKUP: { label: 'Ready for Counter Handover / Dispatch', color: 'bg-teal-50 text-teal-800 border-teal-200' },
                   OUT_FOR_DELIVERY: { label: 'Rider Out for Delivery', color: 'bg-purple-50 text-purple-800 border-purple-200' },
                   COMPLETED: { label: 'Handover Completed & Paid', color: 'bg-slate-100 text-slate-700 border-slate-200' },
                   REJECTED: { label: 'Rejected by Store', color: 'bg-rose-50 text-rose-800 border-rose-200' },
@@ -867,104 +1206,269 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
 
                 const currentStatus = statusPills[ord.status] || { label: ord.status, color: 'bg-slate-100 text-slate-700 border-slate-200' };
                 const isActionBusy = actionLoadingId === ord.id;
+                const isCallingThis = callingOrderId === ord.id;
+                const isHistoryOpen = expandedHistoryOrderId === ord.id;
 
                 return (
-                  <div key={ord.id} className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-3 flex flex-col justify-between">
+                  <div key={ord.id} className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4 flex flex-col justify-between">
                     <div className="space-y-3">
                       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                        <span className="font-bold text-xs text-[#172B35]">{ord.order_number}</span>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${currentStatus.color}`}>
-                          {currentStatus.label}
+                        <div className="flex items-center space-x-2">
+                          <span className="font-bold text-xs text-[#172B35]">{ord.order_number}</span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${currentStatus.color}`}>
+                            {currentStatus.label}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-slate-400">
+                          {ord.created_at ? new Date(ord.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                         </span>
                       </div>
 
-                      <div className="text-xs text-[#718096] space-y-1">
-                        <div>
-                          Customer: <strong className="text-[#172B35]">{ord.customer_name || ord.customer_username}</strong> ({ord.contact_phone})
+                      {/* Customer & Confirmed Phone Box */}
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#718096]">Customer:</span>
+                          <strong className="text-[#172B35]">{ord.customer_name || ord.customer_username}</strong>
                         </div>
-                        <div>
-                          Type: <strong className="text-[#172B35]">{ord.fulfillment_type === 'HOME_DELIVERY' ? 'Home Delivery (COD)' : 'Counter Pickup'}</strong>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#718096]">Confirmed Phone:</span>
+                          <div className="flex items-center space-x-2">
+                            <span className="font-mono font-bold text-[#172B35]">{ord.contact_phone || 'N/A'}</span>
+                            {ord.contact_phone && (
+                              <a
+                                href={`tel:${ord.contact_phone}`}
+                                className="p-1 rounded-lg bg-[#159B72]/10 text-[#087653] hover:bg-[#159B72]/20 transition"
+                                title="Call Customer"
+                              >
+                                <PhoneCall className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[#718096]">Fulfillment:</span>
+                          <strong className="text-[#172B35]">
+                            {ord.fulfillment_type === 'HOME_DELIVERY' ? 'Cash on Delivery (COD)' : 'In-Store Counter Pickup'}
+                          </strong>
                         </div>
                         {ord.delivery_address && (
-                          <div className="text-[11px] text-slate-500">
-                            Address: {ord.delivery_address}, {ord.delivery_city}
+                          <div className="pt-1 text-[11px] text-slate-600 border-t border-slate-200/60">
+                            <strong>Address:</strong> {ord.delivery_address}, {ord.delivery_city}
                           </div>
                         )}
-                        <div className="border-t border-slate-100 pt-2 space-y-1">
-                          {ord.items?.map((it: any, i: number) => (
-                            <div key={i} className="flex justify-between text-[#172B35]">
-                              <span>{it.quantity}x {it.medicine_name} {it.batch_number ? `(${it.batch_number})` : ''}</span>
-                              <span className="font-semibold">Rs {it.subtotal}</span>
-                            </div>
-                          ))}
+                        {ord.customer_notes && (
+                          <div className="text-[11px] text-slate-500 italic">
+                            "{ord.customer_notes}"
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Call Confirmation Status Info */}
+                      <div className="p-2.5 rounded-xl bg-slate-100/70 border border-slate-200 flex items-center justify-between text-[11px]">
+                        <div className="flex items-center space-x-1.5">
+                          <Phone className="w-3.5 h-3.5 text-[#159B72]" />
+                          <span>Calls: <strong>{ord.call_attempts || 0}</strong> attempt{ord.call_attempts === 1 ? '' : 's'}</span>
                         </div>
-                        <div className="font-bold text-sm text-[#159B72] pt-2 border-t border-slate-100 flex justify-between">
-                          <span>Total Amount:</span>
-                          <span>Rs {ord.total_amount}</span>
+                        <div className="text-right">
+                          <span className="font-semibold text-slate-700">Outcome: </span>
+                          <span className={`font-bold ${ord.call_outcome === 'CONFIRMED' ? 'text-emerald-700' : 'text-amber-800'}`}>
+                            {ord.call_outcome || 'PENDING'}
+                          </span>
                         </div>
+                      </div>
+
+                      {/* Line Items */}
+                      <div className="border-t border-slate-100 pt-2 space-y-1.5 text-xs">
+                        {ord.items?.map((it: any, i: number) => (
+                          <div key={i} className="flex justify-between text-[#172B35]">
+                            <span>{it.quantity}x {it.medicine_name} {it.batch_number ? `(${it.batch_number})` : ''}</span>
+                            <span className="font-semibold">PKR {it.subtotal}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="font-bold text-sm text-[#159B72] pt-2 border-t border-slate-100 flex justify-between">
+                        <span>Total Payable (Cash):</span>
+                        <span>PKR {ord.total_amount}</span>
                       </div>
                     </div>
 
-                    {/* Operational Action Buttons */}
-                    <div className="pt-2">
-                      {ord.status === 'PENDING' && (
-                        <div className="flex space-x-2">
-                          <button
-                            disabled={isActionBusy}
-                            onClick={() => handleOrderAction(ord.id, 'ACCEPT')}
-                            className="flex-1 py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center space-x-1"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>{isActionBusy ? 'Reserving...' : 'Accept & Lock Stock'}</span>
-                          </button>
-                          <button
-                            disabled={isActionBusy}
-                            onClick={() => handleOrderAction(ord.id, 'REJECT')}
-                            className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition"
-                          >
-                            Reject
-                          </button>
+                    {/* Operational Action Terminal */}
+                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                      
+                      {/* 1. Phone Confirmation Action Box (When pending confirmation) */}
+                      {(ord.status === 'PENDING_PHONE_CONFIRMATION' || ord.call_outcome !== 'CONFIRMED') && ord.status !== 'CANCELLED' && ord.status !== 'REJECTED' && (
+                        <div className="space-y-2">
+                          {!isCallingThis ? (
+                            <button
+                              onClick={() => {
+                                setCallingOrderId(ord.id);
+                                setCallOutcome('CONFIRMED');
+                                setCallNotes('');
+                              }}
+                              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition flex items-center justify-center space-x-1.5"
+                            >
+                              <PhoneCall className="w-3.5 h-3.5" />
+                              <span>Conduct Verification Call & Record Outcome</span>
+                            </button>
+                          ) : (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-amber-950 flex items-center">
+                                  <Phone className="w-3.5 h-3.5 mr-1 text-amber-600" />
+                                  Record Call to {ord.contact_phone}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setCallingOrderId(null)}
+                                  className="text-slate-400 hover:text-slate-600"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                  Call Outcome *
+                                </label>
+                                <select
+                                  value={callOutcome}
+                                  onChange={(e) => setCallOutcome(e.target.value)}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-[#159B72] bg-white outline-hidden"
+                                >
+                                  <option value="CONFIRMED">CONFIRMED (Customer Agreed - Atomically Lock Stock)</option>
+                                  <option value="NO_ANSWER">NO ANSWER (Customer Did Not Pick Up)</option>
+                                  <option value="WRONG_NUMBER">WRONG NUMBER (Supplied Phone Invalid)</option>
+                                  <option value="CUSTOMER_CANCELLED">CUSTOMER CANCELLED (Customer Declined on Call)</option>
+                                  <option value="UNABLE_TO_REACH">UNABLE TO REACH (Network Busy / Out of Coverage)</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                  Staff Call Notes
+                                </label>
+                                <input
+                                  type="text"
+                                  value={callNotes}
+                                  onChange={(e) => setCallNotes(e.target.value)}
+                                  placeholder="e.g. Spoke to customer, will pick up at 5pm"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#159B72] outline-hidden"
+                                />
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={isActionBusy}
+                                onClick={() => handleRecordCallOutcome(ord.id)}
+                                className="w-full py-2 rounded-lg bg-[#159B72] hover:bg-[#087653] disabled:opacity-50 text-white font-bold text-xs transition"
+                              >
+                                {isActionBusy ? 'Saving Call Outcome...' : 'Save Outcome & Update Order'}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      {ord.status === 'ACCEPTED' && (
-                        <button
-                          disabled={isActionBusy}
-                          onClick={() => handleOrderAction(ord.id, 'READY')}
-                          className="w-full py-2 rounded-xl bg-[#12A89D] hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold transition"
-                        >
-                          {isActionBusy ? 'Updating...' : 'Package & Mark Ready for Handover'}
-                        </button>
+                      {/* 2. Order Progression Actions (Only after phone confirmation) */}
+                      {ord.call_outcome === 'CONFIRMED' && (
+                        <div className="space-y-2">
+                          {(ord.status === 'CONFIRMED' || ord.status === 'ACCEPTED') && (
+                            <div className="flex space-x-2">
+                              <button
+                                disabled={isActionBusy}
+                                onClick={() => handleOrderAction(ord.id, 'PREPARE')}
+                                className="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center space-x-1"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{isActionBusy ? 'Updating...' : 'Start Packaging Items'}</span>
+                              </button>
+                              <button
+                                disabled={isActionBusy}
+                                onClick={() => handleOrderAction(ord.id, 'REJECT')}
+                                className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          )}
+
+                          {ord.status === 'PREPARING' && (
+                            <button
+                              disabled={isActionBusy}
+                              onClick={() => handleOrderAction(ord.id, 'READY')}
+                              className="w-full py-2.5 rounded-xl bg-[#12A89D] hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center space-x-1.5"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isActionBusy ? 'Updating...' : 'Mark Ready for Counter Pickup / COD Rider'}</span>
+                            </button>
+                          )}
+
+                          {ord.status === 'READY_FOR_PICKUP' && (
+                            <button
+                              disabled={isActionBusy}
+                              onClick={() => handleOrderAction(ord.id, 'COMPLETE')}
+                              className="w-full py-2.5 rounded-xl bg-[#159B72] hover:bg-[#087653] disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center space-x-1.5"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isActionBusy ? 'Finalizing...' : `Complete Handover & Collect PKR ${ord.total_amount}`}</span>
+                            </button>
+                          )}
+                        </div>
                       )}
 
-                      {ord.status === 'READY_FOR_PICKUP' && (
-                        <button
-                          disabled={isActionBusy}
-                          onClick={() => handleOrderAction(ord.id, 'COMPLETE')}
-                          className="w-full py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center space-x-1"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{isActionBusy ? 'Finalizing...' : 'Complete Handover & Collect Cash'}</span>
-                        </button>
-                      )}
-
+                      {/* Completed / Cancelled / Rejected States */}
                       {ord.status === 'COMPLETED' && (
-                        <div className="p-2 bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-center text-xs font-semibold">
+                        <div className="p-2.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-center text-xs font-semibold">
                           ✓ Handover Completed • Payment Collected in Cash
                         </div>
                       )}
 
                       {ord.status === 'REJECTED' && (
                         <div className="p-2 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-center text-xs font-semibold">
-                          Order Rejected
+                          Order Rejected: {ord.rejection_reason || 'Out of stock / store policy'}
                         </div>
                       )}
 
                       {ord.status === 'CANCELLED' && (
                         <div className="p-2 bg-gray-50 text-gray-700 border border-gray-200 rounded-xl text-center text-xs font-semibold">
-                          Order Cancelled by Customer
+                          Order Cancelled
                         </div>
                       )}
+
+                      {/* Expandable Order Status Audit Trail */}
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedHistoryOrderId(isHistoryOpen ? null : ord.id)}
+                          className="w-full flex items-center justify-between text-[11px] text-slate-500 hover:text-[#159B72] transition py-1"
+                        >
+                          <span className="font-semibold">Audit History ({ord.status_history?.length || 0} events)</span>
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isHistoryOpen ? 'rotate-180 text-[#159B72]' : ''}`} />
+                        </button>
+
+                        {isHistoryOpen && (
+                          <div className="p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-[11px] animate-in fade-in duration-150">
+                            {ord.status_history && ord.status_history.length > 0 ? (
+                              ord.status_history.map((h: any, idx: number) => (
+                                <div key={idx} className="border-b border-slate-200/50 pb-1.5 last:border-0 last:pb-0">
+                                  <div className="flex items-center justify-between font-bold text-[#172B35]">
+                                    <span>{h.status}</span>
+                                    <span className="text-[10px] text-slate-400 font-normal">
+                                      {new Date(h.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                  </div>
+                                  <div className="text-slate-600 mt-0.5">{h.notes}</div>
+                                  <div className="text-[10px] text-slate-400">By: {h.changed_by_username || 'System'}</div>
+                                </div>
+                              ))
+                            ) : (
+                              <span className="text-slate-400">No history logged yet.</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
                     </div>
                   </div>
                 );
@@ -1113,18 +1617,23 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
       {/* POS THERMAL RECEIPT MODAL */}
       {posReceiptModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-xs w-full p-6 space-y-3 shadow-xl font-mono text-xs">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-3 shadow-2xl font-mono text-xs border border-slate-200">
             <div className="text-center space-y-1 border-b border-dashed border-slate-300 pb-3">
+              <div className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold mb-1">
+                Cash Paid & Completed
+              </div>
               <h3 className="font-bold text-sm uppercase text-[#172B35]">{user?.pharmacy?.name || 'Shaheen Chemist'}</h3>
               <p className="text-[10px] text-slate-500">DHQ Road, Mianwali • Lic: {user?.pharmacy?.license_number || 'REG-PHARM-2026'}</p>
-              <div className="text-[10px] text-slate-400">Cash Sale Receipt #POS-{Date.now().toString().slice(-4)}</div>
+              <div className="text-[10px] text-slate-400">Cash Sale Receipt #{lastCompletedSale?.invoiceNumber || `POS-${Date.now().toString().slice(-4)}`}</div>
+              <div className="text-[10px] text-slate-400">{lastCompletedSale?.date || new Date().toLocaleString()}</div>
+              <div className="text-[10px] text-slate-500 font-sans font-medium">Cashier: {lastCompletedSale?.cashier || user?.username || 'Staff'}</div>
             </div>
 
-            <div className="space-y-1 text-[11px] py-2 border-b border-dashed border-slate-300">
-              {posCart.map(item => (
-                <div key={item.id} className="flex justify-between">
-                  <span>{item.qty}x {item.name}</span>
-                  <span>Rs {item.price * item.qty}</span>
+            <div className="space-y-1.5 text-[11px] py-2 border-b border-dashed border-slate-300 max-h-48 overflow-y-auto">
+              {(lastCompletedSale?.items || posCart).map((item: any) => (
+                <div key={item.id} className="flex justify-between items-center">
+                  <span className="truncate pr-2">{item.qty}x {item.name}</span>
+                  <span className="shrink-0 font-semibold">Rs {item.price * item.qty}</span>
                 </div>
               ))}
             </div>
@@ -1132,36 +1641,45 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
             <div className="space-y-1 text-[11px] pt-1">
               <div className="flex justify-between">
                 <span>Subtotal:</span>
-                <span>Rs {posSubtotal}</span>
+                <span>Rs {lastCompletedSale?.subtotal ?? posSubtotal}</span>
               </div>
               <div className="flex justify-between text-emerald-700">
-                <span>Discount ({discountPercent}%):</span>
-                <span>-Rs {discountAmount}</span>
+                <span>Discount:</span>
+                <span>-Rs {lastCompletedSale?.discount ?? discountAmount}</span>
               </div>
-              <div className="flex justify-between font-bold text-xs pt-1 border-t border-slate-200">
+              <div className="flex justify-between font-bold text-xs pt-1 border-t border-slate-200 text-[#172B35]">
                 <span>Total Paid:</span>
-                <span>Rs {posTotal}</span>
+                <span>Rs {lastCompletedSale?.total ?? posTotal}</span>
               </div>
               <div className="flex justify-between text-slate-500">
                 <span>Cash Tendered:</span>
-                <span>Rs {cashTendered}</span>
+                <span>Rs {lastCompletedSale?.tendered ?? cashTendered}</span>
               </div>
               <div className="flex justify-between font-bold text-emerald-700">
-                <span>Change Returned:</span>
-                <span>Rs {changeDue}</span>
+                <span>Change Due:</span>
+                <span>Rs {lastCompletedSale?.change ?? changeDue}</span>
               </div>
             </div>
 
             <div className="text-center text-[10px] text-slate-400 pt-2 border-t border-dashed border-slate-300">
-              Thank you for choosing DispensaryCare!
+              DispensaryCare Multi-Tenant PMS • Verified Counter POS
             </div>
 
-            <button
-              onClick={() => { setPosReceiptModal(false); setPosCart([]); }}
-              className="w-full mt-2 py-2 rounded-xl bg-[#172B35] text-white font-bold text-xs"
-            >
-              Close & Ready for Next Customer
-            </button>
+            <div className="flex gap-2 pt-2 font-sans">
+              <button
+                onClick={() => window.print()}
+                className="flex-1 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#172B35] font-bold text-xs flex items-center justify-center gap-1.5 transition"
+              >
+                <Printer className="w-3.5 h-3.5 text-slate-600" />
+                Print
+              </button>
+              <button
+                onClick={() => { setPosReceiptModal(false); setPosCart([]); setCashTendered(0); }}
+                className="flex-1 py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white font-bold text-xs transition text-center"
+              >
+                New Sale
+              </button>
+            </div>
           </div>
         </div>
       )}

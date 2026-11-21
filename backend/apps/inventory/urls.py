@@ -1,9 +1,21 @@
 from django.urls import path
-from .views import MedicineListView, MedicineDetailView, BatchListView, StockMovementListView
+from .views import (
+    MedicineCategoryListView,
+    PublicMedicineCatalogView,
+    MedicineListView,
+    MedicineDetailView,
+    BatchListView,
+    StockMovementListView
+)
 
 app_name = 'inventory'
 
 urlpatterns = [
+    # Public Guest Marketplace Endpoints
+    path('categories/', MedicineCategoryListView.as_view(), name='public-categories'),
+    path('public-medicines/', PublicMedicineCatalogView.as_view(), name='public-medicines'),
+
+    # Pharmacy Dashboard Management Endpoints
     path('medicines/', MedicineListView.as_view(), name='medicine-list'),
     path('medicines/<int:pk>/', MedicineDetailView.as_view(), name='medicine-detail'),
     path('batches/', BatchListView.as_view(), name='batch-list'),

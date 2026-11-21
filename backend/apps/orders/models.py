@@ -7,7 +7,7 @@ class Order(models.Model):
     """
     Marketplace Customer Order.
     Connects a customer with an approved community pharmacy.
-    Follows a 7-stage lifecycle with atomic inventory synchronization.
+    Follows a phone-confirmed 7-stage lifecycle with atomic inventory synchronization.
     """
     FULFILLMENT_CHOICES = [
         ('PICKUP', 'Counter Pickup at Store'),
@@ -15,13 +15,24 @@ class Order(models.Model):
     ]
 
     STATUS_CHOICES = [
-        ('PENDING', 'Pending Pharmacy Confirmation'),
+        ('PENDING_PHONE_CONFIRMATION', 'Pending Phone Confirmation'),
+        ('PENDING', 'Pending Confirmation'),
+        ('CONFIRMED', 'Confirmed by Phone & Stock Reserved'),
         ('ACCEPTED', 'Accepted & Stock Reserved'),
         ('REJECTED', 'Rejected by Pharmacy'),
-        ('PREPARING', 'Preparing / Packed'),
+        ('PREPARING', 'Preparing / Dispensing'),
         ('READY_FOR_PICKUP', 'Ready for Pickup / Out for Delivery'),
         ('COMPLETED', 'Completed & Paid'),
         ('CANCELLED', 'Cancelled by Customer'),
+    ]
+
+    CALL_OUTCOME_CHOICES = [
+        ('PENDING', 'Pending Call'),
+        ('CONFIRMED', 'Confirmed: Customer agreed to order'),
+        ('NO_ANSWER', 'No Answer: Customer did not pick up'),
+        ('WRONG_NUMBER', 'Wrong Number: Supplied phone number invalid'),
+        ('CUSTOMER_CANCELLED', 'Customer Cancelled: Customer declined on phone'),
+        ('UNABLE_TO_REACH', 'Unable to Reach: Network/busy/failed contact'),
     ]
 
     PAYMENT_METHOD_CHOICES = [
@@ -52,9 +63,9 @@ class Order(models.Model):
         default='PICKUP'
     )
     status = models.CharField(
-        max_length=30,
+        max_length=40,
         choices=STATUS_CHOICES,
-        default='PENDING',
+        default='PENDING_PHONE_CONFIRMATION',
         db_index=True
     )
     payment_method = models.CharField(
@@ -69,10 +80,35 @@ class Order(models.Model):
     )
     delivery_address = models.TextField(blank=True, default='')
     delivery_city = models.CharField(max_length=100, blank=True, default='')
-    contact_phone = models.CharField(max_length=25, blank=True, default='')
+    contact_phone = models.CharField(
+        max_length=25, 
+        blank=True, 
+        default='', 
+        help_text="Phone number explicitly confirmed by customer for this order."
+    )
     customer_notes = models.TextField(blank=True, default='')
     rejection_reason = models.TextField(blank=True, default='')
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+
+    # Phone Confirmation Audit Fields
+    call_outcome = models.CharField(
+        max_length=30, 
+        choices=CALL_OUTCOME_CHOICES, 
+        default='PENDING',
+        db_index=True
+    )
+    call_attempts = models.PositiveIntegerField(default=0)
+    call_notes = models.TextField(blank=True, default='')
+    phone_confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='confirmed_orders',
+        help_text="Pharmacy staff member who conducted the confirmation call."
+    )
+    phone_confirmed_at = models.DateTimeField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -84,9 +120,13 @@ class Order(models.Model):
 
     @classmethod
     def generate_order_number(cls):
-        """Generates a human-friendly unique serial e.g. DC-2026-9482"""
+        """Generates a human-friendly unique serial e.g. DC-ORD-9482"""
         uid = uuid.uuid4().hex[:6].upper()
         return f"DC-ORD-{uid}"
+
+    @property
+    def is_phone_confirmed(self):
+        return self.call_outcome == 'CONFIRMED' and self.status not in ['PENDING_PHONE_CONFIRMATION', 'PENDING']
 
 
 class OrderItem(models.Model):
@@ -114,3 +154,32 @@ class OrderItem(models.Model):
 
     def __str__(self):
         return f"{self.medicine_name} x {self.quantity} (@ PKR {self.unit_price})"
+
+
+class OrderStatusHistory(models.Model):
+    """
+    Audit Trail of order status transitions.
+    Records who changed the status, old vs new, call notes, and exact timestamp.
+    """
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name='status_history'
+    )
+    status = models.CharField(max_length=50)
+    notes = models.TextField(blank=True, default='')
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='order_status_changes'
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        changer = self.changed_by.username if self.changed_by else "System"
+        return f"{self.order.order_number}: {self.status} by {changer} at {self.created_at}"

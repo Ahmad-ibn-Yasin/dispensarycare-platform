@@ -5,6 +5,8 @@ from pharmacies.views import (
     PharmacyVerificationView,
     PharmacyEmployeeListCreateView,
     PharmacyEmployeeDetailView,
+    PharmacyRoleListCreateView,
+    PharmacyRoleDetailView,
     PublicPharmacyListView,
 )
 
@@ -18,9 +20,13 @@ urlpatterns = [
     path('applications/', PharmacyApplicationListView.as_view(), name='application_list'),
     path('<int:pk>/verify/', PharmacyVerificationView.as_view(), name='verify_pharmacy'),
 
-    # Employee Management & RBAC
+    # Employee Management & RBAC Subaccounts
     path('employees/', PharmacyEmployeeListCreateView.as_view(), name='employee_list_create'),
     path('employees/<int:pk>/', PharmacyEmployeeDetailView.as_view(), name='employee_detail'),
+
+    # Custom Role & Permission Matrix
+    path('roles/', PharmacyRoleListCreateView.as_view(), name='role_list_create'),
+    path('roles/<int:pk>/', PharmacyRoleDetailView.as_view(), name='role_detail'),
 
     # Marketplace Discovery (Verified stores only)
     path('public/', PublicPharmacyListView.as_view(), name='public_pharmacies'),

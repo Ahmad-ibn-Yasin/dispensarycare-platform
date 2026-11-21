@@ -4,7 +4,8 @@ from .views import (
     CustomerOrderListView,
     PharmacyOrderListView,
     OrderDetailView,
-    OrderActionView
+    OrderActionView,
+    RecordCallOutcomeView
 )
 
 app_name = 'orders'
@@ -15,4 +16,5 @@ urlpatterns = [
     path('pharmacy-orders/', PharmacyOrderListView.as_view(), name='pharmacy-orders'),
     path('<int:pk>/', OrderDetailView.as_view(), name='order-detail'),
     path('<int:pk>/action/', OrderActionView.as_view(), name='order-action'),
+    path('<int:pk>/record-call/', RecordCallOutcomeView.as_view(), name='order-record-call'),
 ]

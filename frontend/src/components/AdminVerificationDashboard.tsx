@@ -65,7 +65,7 @@ export const AdminVerificationDashboard: React.FC = () => {
 
   const filteredList = applications.filter((app) => 
     app.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    app.license_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (app.license_number || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
     app.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (app.owner_username && app.owner_username.toLowerCase().includes(searchQuery.toLowerCase()))
   );

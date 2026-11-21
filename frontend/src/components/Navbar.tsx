@@ -5,34 +5,41 @@ import {
   User as UserIcon, 
   LogOut, 
   LayoutDashboard,
-  Menu,
-  X,
-  ExternalLink
+  Menu, 
+  X, 
+  ExternalLink,
+  ShoppingBag
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 
 interface NavbarProps {
   onOpenCustomerLogin: () => void;
   onOpenPharmacyLogin: () => void;
+  onOpenRegister?: () => void;
   onNavigate: (view: string) => void;
   currentView: string;
+  onToggleCart?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ 
   onOpenCustomerLogin, 
   onOpenPharmacyLogin, 
+  onOpenRegister,
   onNavigate, 
-  currentView 
+  currentView,
+  onToggleCart
 }) => {
   const { user, role, isAuthenticated, logout } = useAuth();
+  const { totalItems } = useCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems = [
     { id: 'home', label: 'Home' },
-    { id: 'for_pharmacies', label: 'For Pharmacies' },
-    { id: 'marketplace', label: 'Marketplace' },
+    { id: 'medicines', label: 'Find Medicine' },
+    { id: 'marketplace', label: 'Find Pharmacy' },
     { id: 'how_it_works', label: 'How It Works' },
-    { id: 'about', label: 'About' },
+    { id: 'for_pharmacies', label: 'For Pharmacy Owners' },
   ];
 
   const handleNavClick = (id: string) => {
@@ -83,8 +90,25 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* RIGHT: Separate Customer Login & Pharmacy Login CTAs */}
+          {/* RIGHT: Cart Drawer trigger + Customer & Pharmacy Login CTAs */}
           <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+            
+            {/* Shopping Cart Pill Button with Live Badge */}
+            {onToggleCart && (
+              <button
+                onClick={onToggleCart}
+                className="relative p-2.5 rounded-xl border border-slate-200/90 hover:border-[#159B72] text-[#172B35] hover:text-[#159B72] hover:bg-[#159B72]/5 transition flex items-center"
+                title="View Shopping Cart"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                {totalItems > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-4.5 h-4.5 px-1 bg-[#159B72] text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs animate-in zoom-in-75">
+                    {totalItems}
+                  </span>
+                )}
+              </button>
+            )}
+
             {isAuthenticated && user ? (
               <div className="flex items-center space-x-2 sm:space-x-3">
                 <button
@@ -110,6 +134,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             ) : (
               <div className="flex items-center space-x-2 sm:space-x-2.5">
+                {/* Create Account Button */}
+                {onOpenRegister && (
+                  <button
+                    onClick={onOpenRegister}
+                    className="hidden sm:flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold text-[#087653] hover:text-[#159B72] hover:bg-[#159B72]/10 transition whitespace-nowrap"
+                  >
+                    <span>Create Account</span>
+                  </button>
+                )}
+
                 {/* Customer Login Button */}
                 <button
                   onClick={onOpenCustomerLogin}
@@ -162,6 +196,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="pt-3 border-t border-slate-100 space-y-2 px-2">
               {!isAuthenticated ? (
                 <>
+                  {onOpenRegister && (
+                    <button
+                      onClick={() => { onOpenRegister(); setMobileMenuOpen(false); }}
+                      className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-bold text-white bg-[#087653] hover:bg-[#159B72]"
+                    >
+                      <span>Create Account</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => { onOpenCustomerLogin(); setMobileMenuOpen(false); }}
                     className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-bold text-[#172B35] border border-slate-200"

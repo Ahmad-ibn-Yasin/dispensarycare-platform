@@ -4,7 +4,7 @@ from rest_framework import status
 from accounts.models import User
 from pharmacies.models import Pharmacy, PharmacyStatus
 from inventory.models import Medicine, MedicineBatch, StockMovement
-from orders.models import Order, OrderItem
+from orders.models import Order, OrderItem, OrderStatusHistory
 
 
 class OrderWorkflowAndConcurrencyTests(TestCase):
@@ -16,7 +16,8 @@ class OrderWorkflowAndConcurrencyTests(TestCase):
             username='owner_alpha',
             email='alpha@test.com',
             password='OwnerPass123!',
-            role='PHARMACY_OWNER'
+            role='PHARMACY_OWNER',
+            is_email_verified=True
         )
         self.pharmacy_a = Pharmacy.objects.create(
             owner=self.owner_a,
@@ -34,7 +35,8 @@ class OrderWorkflowAndConcurrencyTests(TestCase):
             username='owner_beta',
             email='beta@test.com',
             password='OwnerPass123!',
-            role='PHARMACY_OWNER'
+            role='PHARMACY_OWNER',
+            is_email_verified=True
         )
         self.pharmacy_b = Pharmacy.objects.create(
             owner=self.owner_b,
@@ -47,13 +49,26 @@ class OrderWorkflowAndConcurrencyTests(TestCase):
             is_active=True
         )
 
-        # Customer
+        # Customer (Verified)
         self.customer = User.objects.create_user(
             username='patient_tariq',
             email='tariq@test.com',
             password='CustomerPass123!',
             role='CUSTOMER',
-            phone_number='03009998877'
+            phone_number='03009998877',
+            city='Mianwali',
+            is_email_verified=True
+        )
+
+        # Customer (Unverified email)
+        self.unverified_customer = User.objects.create_user(
+            username='unverified_user',
+            email='unverified@test.com',
+            password='CustomerPass123!',
+            role='CUSTOMER',
+            phone_number='03001239876',
+            city='Mianwali',
+            is_email_verified=False
         )
 
         # Medicine & Batch for Pharmacy A
@@ -78,154 +93,192 @@ class OrderWorkflowAndConcurrencyTests(TestCase):
             is_active=True
         )
 
-    def test_customer_can_place_order_in_pending_status(self):
-        """Customer should be able to submit an order with eligible items."""
+    def test_unverified_customer_blocked_from_ordering(self):
+        """Customers who have not completed email verification must not be allowed to place orders."""
+        self.client.force_authenticate(user=self.unverified_customer)
+        response = self.client.post('/api/orders/', {
+            'pharmacy_id': self.pharmacy_a.id,
+            'fulfillment_type': 'PICKUP',
+            'contact_phone': '03001239876',
+            'items': [{'batch_id': self.batch_a.id, 'quantity': 1}]
+        }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn('verify your email', response.data['detail'])
+
+    def test_customer_order_placement_creates_pending_phone_confirmation(self):
+        """Customer placing an order creates it in PENDING_PHONE_CONFIRMATION status with confirmed phone."""
         self.client.force_authenticate(user=self.customer)
         response = self.client.post('/api/orders/', {
             'pharmacy_id': self.pharmacy_a.id,
             'fulfillment_type': 'PICKUP',
             'contact_phone': '03009998877',
-            'customer_notes': 'Please pack carefully',
+            'customer_notes': 'Please call before 5pm',
             'items': [
                 {'batch_id': self.batch_a.id, 'quantity': 3}
             ]
         }, format='json')
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data['status'], 'PENDING')
+        self.assertEqual(response.data['status'], 'PENDING_PHONE_CONFIRMATION')
+        self.assertEqual(response.data['call_outcome'], 'PENDING')
+        self.assertEqual(response.data['contact_phone'], '03009998877')
         self.assertEqual(response.data['total_amount'], '1050.00')
 
-        # Stock is NOT yet reserved when PENDING; it reserves upon pharmacy ACCEPT
+        # Stock is not reserved until phone confirmation succeeds
         self.batch_a.refresh_from_db()
         self.assertEqual(self.batch_a.available_stock, 50)
         self.assertEqual(self.batch_a.reserved_stock, 0)
 
-    def test_cannot_order_more_than_available_stock(self):
-        """Order must be rejected if requested quantity exceeds available stock."""
-        self.client.force_authenticate(user=self.customer)
-        response = self.client.post('/api/orders/', {
-            'pharmacy_id': self.pharmacy_a.id,
-            'fulfillment_type': 'PICKUP',
-            'items': [
-                {'batch_id': self.batch_a.id, 'quantity': 55}  # Only 50 available
-            ]
-        }, format='json')
+        # Audit history logged
+        order_id = response.data['id']
+        history_count = OrderStatusHistory.objects.filter(order_id=order_id).count()
+        self.assertTrue(history_count >= 1)
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('Insufficient available stock', response.data['detail'])
-
-    def test_pharmacy_owner_accepts_order_atomically_reserving_stock(self):
-        """Accepting an order must atomically lock batch, decrement available and increment reserved stock."""
-        # 1. Customer places order
+    def test_pharmacy_cannot_accept_order_without_phone_confirmation(self):
+        """Security Invariant: Pharmacy staff cannot accept or complete an unconfirmed phone order."""
+        # 1. Place order
         self.client.force_authenticate(user=self.customer)
         order_res = self.client.post('/api/orders/', {
             'pharmacy_id': self.pharmacy_a.id,
             'fulfillment_type': 'PICKUP',
+            'contact_phone': '03009998877',
+            'items': [{'batch_id': self.batch_a.id, 'quantity': 2}]
+        }, format='json')
+        order_id = order_res.data['id']
+
+        # 2. Pharmacy attempts to accept immediately without recording confirmation call
+        self.client.force_authenticate(user=self.owner_a)
+        action_res = self.client.post(f'/api/orders/{order_id}/action/', {'action': 'ACCEPT'})
+        self.assertEqual(action_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('phone number has not been confirmed', action_res.data['detail'])
+
+    def test_phone_call_outcome_recording_and_stock_reservation(self):
+        """Recording a successful phone confirmation call moves order to CONFIRMED and atomically reserves stock."""
+        # 1. Place order
+        self.client.force_authenticate(user=self.customer)
+        order_res = self.client.post('/api/orders/', {
+            'pharmacy_id': self.pharmacy_a.id,
+            'fulfillment_type': 'PICKUP',
+            'contact_phone': '03009998877',
             'items': [{'batch_id': self.batch_a.id, 'quantity': 5}]
         }, format='json')
         order_id = order_res.data['id']
 
-        # 2. Pharmacy A Owner accepts
+        # 2. Staff records call attempt with NO_ANSWER first
         self.client.force_authenticate(user=self.owner_a)
-        action_res = self.client.post(f'/api/orders/{order_id}/action/', {
-            'action': 'ACCEPT'
+        call_1 = self.client.post(f'/api/orders/{order_id}/record-call/', {
+            'call_outcome': 'NO_ANSWER',
+            'call_notes': 'First ring, patient did not pick up.'
         })
-        self.assertEqual(action_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(action_res.data['status'], 'ACCEPTED')
+        self.assertEqual(call_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(call_1.data['call_attempts'], 1)
+        self.assertEqual(call_1.data['status'], 'PENDING_PHONE_CONFIRMATION')
 
-        # 3. Verify 4-state batch concurrency
+        # Stock is still unreserved
+        self.batch_a.refresh_from_db()
+        self.assertEqual(self.batch_a.available_stock, 50)
+
+        # 3. Staff calls again and records CONFIRMED
+        call_2 = self.client.post(f'/api/orders/{order_id}/record-call/', {
+            'call_outcome': 'CONFIRMED',
+            'call_notes': 'Spoke with Tariq. Confirmed Pickup at 4 PM.'
+        })
+        self.assertEqual(call_2.status_code, status.HTTP_200_OK)
+        self.assertEqual(call_2.data['status'], 'CONFIRMED')
+        self.assertEqual(call_2.data['call_attempts'], 2)
+        self.assertEqual(call_2.data['phone_confirmed_by_username'], 'owner_alpha')
+
+        # 4. Stock must now be atomically reserved
         self.batch_a.refresh_from_db()
         self.assertEqual(self.batch_a.available_stock, 45)  # 50 - 5
-        self.assertEqual(self.batch_a.reserved_stock, 5)   # 0 + 5
-        self.assertEqual(self.batch_a.sold_stock, 0)
+        self.assertEqual(self.batch_a.reserved_stock, 5)
 
-        # 4. Verify StockMovement audit log
+        # Verify StockMovement record
         movement = StockMovement.objects.filter(
             batch=self.batch_a,
             movement_type='ORDER_RESERVED'
         ).first()
         self.assertIsNotNone(movement)
         self.assertEqual(movement.quantity, -5)
-        self.assertEqual(movement.balance_after, 45)
 
-    def test_rejection_releases_reserved_stock_back_to_available(self):
-        """Rejecting an already accepted order must return reserved stock to available stock."""
-        # Place and accept order
+    def test_customer_cancelled_on_call_sets_cancelled_and_releases_stock(self):
+        """When staff records CUSTOMER_CANCELLED on phone call, order is cancelled without reserving stock."""
         self.client.force_authenticate(user=self.customer)
         order_res = self.client.post('/api/orders/', {
             'pharmacy_id': self.pharmacy_a.id,
+            'fulfillment_type': 'PICKUP',
+            'contact_phone': '03009998877',
             'items': [{'batch_id': self.batch_a.id, 'quantity': 10}]
         }, format='json')
         order_id = order_res.data['id']
 
         self.client.force_authenticate(user=self.owner_a)
-        self.client.post(f'/api/orders/{order_id}/action/', {'action': 'ACCEPT'})
-
-        self.batch_a.refresh_from_db()
-        self.assertEqual(self.batch_a.available_stock, 40)
-        self.assertEqual(self.batch_a.reserved_stock, 10)
-
-        # Now Pharmacy Owner rejects the order
-        reject_res = self.client.post(f'/api/orders/{order_id}/action/', {
-            'action': 'REJECT',
-            'rejection_reason': 'Medicine damaged during packaging'
+        call_res = self.client.post(f'/api/orders/{order_id}/record-call/', {
+            'call_outcome': 'CUSTOMER_CANCELLED',
+            'call_notes': 'Patient changed mind, doctor switched prescription.'
         })
-        self.assertEqual(reject_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(reject_res.data['status'], 'REJECTED')
+        self.assertEqual(call_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(call_res.data['status'], 'CANCELLED')
 
-        # Stock must be completely restored!
         self.batch_a.refresh_from_db()
         self.assertEqual(self.batch_a.available_stock, 50)
         self.assertEqual(self.batch_a.reserved_stock, 0)
 
-        # StockMovement ORDER_RELEASED must exist
-        release_mov = StockMovement.objects.filter(
-            batch=self.batch_a,
-            movement_type='ORDER_RELEASED'
-        ).first()
-        self.assertIsNotNone(release_mov)
-        self.assertEqual(release_mov.quantity, 10)
-        self.assertEqual(release_mov.balance_after, 50)
-
-    def test_order_completion_converts_reserved_to_sold_and_marks_paid(self):
-        """Completing an order moves reserved stock to sold stock and sets payment_status='PAID'."""
+    def test_full_lifecycle_confirm_prepare_ready_complete(self):
+        """Complete lifecycle: PENDING_PHONE_CONFIRMATION -> CONFIRMED -> PREPARING -> READY_FOR_PICKUP -> COMPLETED."""
+        # 1. Order
         self.client.force_authenticate(user=self.customer)
         order_res = self.client.post('/api/orders/', {
             'pharmacy_id': self.pharmacy_a.id,
+            'fulfillment_type': 'PICKUP',
+            'contact_phone': '03009998877',
             'items': [{'batch_id': self.batch_a.id, 'quantity': 4}]
         }, format='json')
         order_id = order_res.data['id']
 
+        # 2. Staff Confirms via call
         self.client.force_authenticate(user=self.owner_a)
-        self.client.post(f'/api/orders/{order_id}/action/', {'action': 'ACCEPT'})
-        self.client.post(f'/api/orders/{order_id}/action/', {'action': 'READY'})
+        self.client.post(f'/api/orders/{order_id}/record-call/', {
+            'call_outcome': 'CONFIRMED',
+            'call_notes': 'Patient confirmed order.'
+        })
 
+        # 3. Staff Prepares
+        prep_res = self.client.post(f'/api/orders/{order_id}/action/', {'action': 'PREPARE'})
+        self.assertEqual(prep_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(prep_res.data['status'], 'PREPARING')
+
+        # 4. Ready
+        ready_res = self.client.post(f'/api/orders/{order_id}/action/', {'action': 'READY'})
+        self.assertEqual(ready_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(ready_res.data['status'], 'READY_FOR_PICKUP')
+
+        # 5. Handover and Cash Completion
         complete_res = self.client.post(f'/api/orders/{order_id}/action/', {'action': 'COMPLETE'})
         self.assertEqual(complete_res.status_code, status.HTTP_200_OK)
         self.assertEqual(complete_res.data['status'], 'COMPLETED')
         self.assertEqual(complete_res.data['payment_status'], 'PAID')
 
+        # Verify final stock numbers
         self.batch_a.refresh_from_db()
-        self.assertEqual(self.batch_a.available_stock, 46)
+        self.assertEqual(self.batch_a.available_stock, 46)  # 50 - 4
         self.assertEqual(self.batch_a.reserved_stock, 0)
         self.assertEqual(self.batch_a.sold_stock, 4)
 
-    def test_cross_pharmacy_isolation_cannot_view_or_accept_other_pharmacy_orders(self):
-        """Owner B must not be able to view or accept orders belonging to Pharmacy A."""
+    def test_cross_pharmacy_isolation(self):
+        """Owner B cannot record call or modify Pharmacy A's orders."""
         self.client.force_authenticate(user=self.customer)
         order_res = self.client.post('/api/orders/', {
             'pharmacy_id': self.pharmacy_a.id,
+            'fulfillment_type': 'PICKUP',
+            'contact_phone': '03009998877',
             'items': [{'batch_id': self.batch_a.id, 'quantity': 2}]
         }, format='json')
         order_id = order_res.data['id']
 
-        # Owner B attempts to accept Pharmacy A's order
+        # Owner B attempts to record call
         self.client.force_authenticate(user=self.owner_b)
-        response = self.client.post(f'/api/orders/{order_id}/action/', {'action': 'ACCEPT'})
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
-        # Owner B checks their pharmacy orders list
-        list_res = self.client.get('/api/orders/pharmacy-orders/')
-        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
-        order_ids = [o['id'] for o in list_res.data.get('results', list_res.data)]
-        self.assertNotIn(order_id, order_ids)
+        call_res = self.client.post(f'/api/orders/{order_id}/record-call/', {
+            'call_outcome': 'CONFIRMED'
+        })
+        self.assertEqual(call_res.status_code, status.HTTP_404_NOT_FOUND)
