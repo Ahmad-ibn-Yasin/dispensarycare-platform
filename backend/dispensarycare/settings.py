@@ -9,6 +9,7 @@ from pathlib import Path
 from datetime import timedelta
 
 import dotenv
+import dj_database_url
 
 
 # ============================================================
@@ -131,10 +132,20 @@ WSGI_APPLICATION = 'dispensarycare.wsgi.application'
 # DATABASE CONFIGURATION
 # ============================================================
 
-# Use PostgreSQL on Render and SQLite locally.
+# Neon PostgreSQL or local SQLite configuration.
+DATABASE_URL = os.getenv('DATABASE_URL')
 USE_POSTGRES = os.getenv('USE_POSTGRES', 'False').lower() == 'true'
 
-if USE_POSTGRES:
+if DATABASE_URL:
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=0,
+            ssl_require=True
+        )
+    }
+
+elif USE_POSTGRES:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
