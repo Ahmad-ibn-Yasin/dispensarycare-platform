@@ -15,10 +15,21 @@ def health_check(request):
     Health check endpoint verifying API service availability and database connectivity.
     """
     from django.db import connection
+    db_details = None
     db_status = "ok"
     try:
         with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
+            cursor.execute("""
+            SELECT
+                current_database(),
+                current_schema(),
+                current_user,
+                current_setting('search_path'),
+                to_regclass('public.accounts_user'),
+                to_regclass('accounts_user')
+        """)
+        db_details = cursor.fetchone()
+            
     except Exception as e:
         db_status = f"error: {str(e)}"
 
@@ -27,6 +38,7 @@ def health_check(request):
         "service": "DispensaryCare API",
         "version": "1.0.0",
         "database": db_status,
+        "database_details": db_details,
         "database_engine": settings.DATABASES['default']['ENGINE'],
         "tagline": "Your Medicine, Your Pharmacy, One Platform."
     })
