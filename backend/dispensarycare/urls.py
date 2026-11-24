@@ -17,6 +17,7 @@ from drf_spectacular.views import (
     SpectacularRedocView,
 )
 
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def health_check(request):
@@ -45,6 +46,8 @@ def health_check(request):
         return Response({
             "status": "error",
             "database_error": str(e),
+            "configured_database_host": settings.DATABASES['default'].get('HOST'),
+            "configured_database_user": settings.DATABASES['default'].get('USER'),
         }, status=500)
 
 
