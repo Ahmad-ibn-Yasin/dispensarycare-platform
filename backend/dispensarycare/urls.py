@@ -17,20 +17,35 @@ from drf_spectacular.views import (
     SpectacularRedocView,
 )
 
-
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def health_check(request):
-    database_url = os.getenv("DATABASE_URL", "")
-    url_host = urlparse(database_url).hostname if database_url else None
+    from django.db import connection
 
-    return Response({
-        "status": "online",
-        "service": "DispensaryCare API",
-        "database_url_host": url_host,
-        "configured_database_host": settings.DATABASES['default'].get('HOST'),
-        "database_engine": settings.DATABASES['default']['ENGINE'],
-    })
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    current_database(),
+                    current_user,
+                    to_regclass('public.accounts_user')
+            """)
+            result = cursor.fetchone()
+
+        return Response({
+            "status": "online",
+            "database": "connected",
+            "database_name": result[0],
+            "database_user": result[1],
+            "accounts_user_table": str(result[2]),
+            "database_host": settings.DATABASES['default'].get('HOST'),
+        })
+
+    except Exception as e:
+        return Response({
+            "status": "error",
+            "database_error": str(e),
+        }, status=500)
 
 
 urlpatterns = [
