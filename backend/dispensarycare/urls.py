@@ -1,6 +1,5 @@
 
 import os
-from urllib.parse import urlparse
 
 from django.contrib import admin
 from django.urls import path, include
@@ -25,38 +24,37 @@ def health_check(request):
 
     try:
         with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT
-                    current_database(),
-                    current_user,
-                    to_regclass('public.accounts_user')
-            """)
-            result = cursor.fetchone()
+            cursor.execute("SELECT 1")
 
         return Response({
             "status": "online",
-            "database": "connected",
-            "database_name": result[0],
-            "database_user": result[1],
-            "accounts_user_table": str(result[2]),
-            "database_host": settings.DATABASES['default'].get('HOST'),
+            "database": "connected"
         })
 
-    except Exception as e:
+    except Exception:
         return Response({
             "status": "error",
-            "database_error": str(e),
-            "configured_database_host": settings.DATABASES['default'].get('HOST'),
-            "configured_database_user": settings.DATABASES['default'].get('USER'),
-        }, status=500)
+            "database": "disconnected"
+        }, status=503)
 
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+
     path('api/health/', health_check, name='health-check'),
+
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
-    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
-    path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
+    path(
+        'api/docs/',
+        SpectacularSwaggerView.as_view(url_name='schema'),
+        name='swagger-ui'
+    ),
+    path(
+        'api/redoc/',
+        SpectacularRedocView.as_view(url_name='schema'),
+        name='redoc'
+    ),
+
     path('api/auth/', include('accounts.urls')),
     path('api/pharmacies/', include('pharmacies.urls')),
     path('api/inventory/', include('inventory.urls')),
@@ -69,6 +67,13 @@ urlpatterns = [
     path('api/reports/', include('reports.urls')),
 ]
 
+
 if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-    urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+    urlpatterns += static(
+        settings.MEDIA_URL,
+        document_root=settings.MEDIA_ROOT
+    )
+    urlpatterns += static(
+        settings.STATIC_URL,
+        document_root=settings.STATIC_ROOT
+    )
