@@ -133,7 +133,7 @@ WSGI_APPLICATION = 'dispensarycare.wsgi.application'
 # ============================================================
 
 # Neon PostgreSQL or local SQLite configuration.
-DATABASE_URL = os.getenv('DATABASE_URL')
+DATABASE_URL = os.getenv('SUPABASE_DATABASE_URL') or os.getenv('DATABASE_URL')
 USE_POSTGRES = os.getenv('USE_POSTGRES', 'False').lower() == 'true'
 
 if DATABASE_URL:
