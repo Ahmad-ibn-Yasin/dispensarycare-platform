@@ -3,32 +3,79 @@ import { useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { Navbar } from './components/Navbar';
 import { PublicHome } from './components/PublicHome';
+import { FindMedicinePage } from './components/FindMedicinePage';
+import { FindPharmacyPage } from './components/FindPharmacyPage';
 import { DashboardLayout } from './components/DashboardLayout';
 import { CustomerLogin } from './components/CustomerLogin';
 import { PharmacyLogin } from './components/PharmacyLogin';
+import { AdminLogin } from './components/AdminLogin';
+import { ResetPasswordPage } from './components/ResetPasswordPage';
+import { SplashIntro } from './components/SplashIntro';
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
-import { 
-  AboutPage, 
-  PharmacyPMSPage, 
-  MarketplacePage, 
-  HowItWorksPage 
+import {
+  AboutPage,
+  PharmacyPMSPage,
+  HowItWorksPage,
 } from './components/PublicPages';
 
 const AppContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
-  
+
   // Track current navigation view
   const [currentView, setCurrentView] = useState<string>(() => {
-    if (typeof window !== 'undefined' && window.location.search.includes('view=dashboard')) {
-      return 'dashboard';
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (path === '/admin-login') {
+        return 'admin_login';
+      }
+      if (path === '/reset-password') {
+        return 'reset_password';
+      }
+      if (window.location.search.includes('view=dashboard')) {
+        return 'dashboard';
+      }
     }
     return 'home';
   });
 
-  // Modal for registration workflows (Customer & Pharmacy Owner license upload)
+  // Extract uid & token for password reset route
+  const resetParams = (() => {
+    if (typeof window === 'undefined') return { uid: '', token: '' };
+    const sp = new URLSearchParams(window.location.search);
+    return {
+      uid: sp.get('uid') || '',
+      token: sp.get('token') || '',
+    };
+  })();
+
+  // Branded opening animation (once per session on public landing)
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const path = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (path === '/admin-login' || path === '/reset-password' || window.location.search.includes('view=dashboard')) {
+      return false;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    return !sessionStorage.getItem('dc_intro_seen');
+  });
+
+  const handleSplashComplete = () => {
+    try {
+      sessionStorage.setItem('dc_intro_seen', '1');
+    } catch {
+      // ignore storage errors
+    }
+    setShowSplash(false);
+  };
+
+  // Modal for registration workflows (Customer & Pharmacy Owner)
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
-  const [authModalInitialTab, setAuthModalInitialTab] = useState<'login' | 'register_customer' | 'register_pharmacy'>('register_customer');
+  const [authModalInitialTab, setAuthModalInitialTab] = useState<
+    'login' | 'register_customer' | 'register_pharmacy'
+  >('register_customer');
 
   // Cart Drawer state
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
@@ -39,6 +86,13 @@ const AppContent: React.FC = () => {
   };
 
   const handleNavigate = (view: string) => {
+    if (view === 'register') {
+      handleOpenRegistration('register_customer');
+      return;
+    }
+    if (typeof window !== 'undefined' && (window.location.pathname === '/admin-login' || window.location.pathname === '/reset-password') && view !== 'admin_login' && view !== 'reset_password') {
+      window.history.pushState(null, '', '/');
+    }
     if (view === 'dashboard') {
       if (!isAuthenticated) {
         setCurrentView('customer_login');
@@ -71,7 +125,7 @@ const AppContent: React.FC = () => {
       );
     }
 
-    // 3. Dedicated Pharmacy & Administrator Login Page
+    // 3. Dedicated Pharmacy & Staff Login Page
     if (currentView === 'pharmacy_login') {
       return (
         <PharmacyLogin
@@ -84,19 +138,54 @@ const AppContent: React.FC = () => {
       );
     }
 
-    // 4. Public Content Pages
+    // 4. Separate Administrative Login Route (/admin-login)
+    if (currentView === 'admin_login') {
+      return (
+        <AdminLogin
+          onSuccess={() => {
+            window.history.pushState(null, '', '/');
+            setCurrentView('dashboard');
+          }}
+          onNavigateHome={() => handleNavigate('home')}
+        />
+      );
+    }
+
+    // 4B. Password Reset Route (/reset-password?uid=...&token=...)
+    if (currentView === 'reset_password') {
+      return (
+        <ResetPasswordPage
+          uid={resetParams.uid}
+          token={resetParams.token}
+          onNavigateHome={() => handleNavigate('home')}
+          onNavigateCustomerLogin={() => handleNavigate('customer_login')}
+          onNavigatePharmacyLogin={() => handleNavigate('pharmacy_login')}
+        />
+      );
+    }
+
+    // 5. Public Content Pages
     switch (currentView) {
+      case 'medicines':
+      case 'marketplace':
+        return (
+          <FindMedicinePage
+            onOpenCustomerLogin={() => handleNavigate('customer_login')}
+            onOpenCart={() => setIsCartOpen(true)}
+            onNavigate={handleNavigate}
+          />
+        );
+      case 'pharmacies':
+        return (
+          <FindPharmacyPage
+            onNavigate={handleNavigate}
+            onOpenRegisterPharmacy={() => handleOpenRegistration('register_pharmacy')}
+          />
+        );
       case 'for_pharmacies':
         return (
           <PharmacyPMSPage
             onRegisterPharmacy={() => handleOpenRegistration('register_pharmacy')}
-          />
-        );
-      case 'marketplace':
-      case 'medicines':
-        return (
-          <MarketplacePage
-            onRegisterCustomer={() => handleOpenRegistration('register_customer')}
           />
         );
       case 'how_it_works':
@@ -115,30 +204,33 @@ const AppContent: React.FC = () => {
       case 'home':
       default:
         return (
-          <PublicHome 
+          <PublicHome
             onOpenCustomerLogin={() => handleNavigate('customer_login')}
             onOpenPharmacyLogin={() => handleNavigate('pharmacy_login')}
             onNavigate={handleNavigate}
-            onNavigateDashboard={() => handleNavigate('dashboard')} 
+            onNavigateDashboard={() => handleNavigate('dashboard')}
             onOpenCart={() => setIsCartOpen(true)}
           />
         );
     }
   };
 
+  const hidePublicNavbar =
+    (currentView === 'dashboard' && isAuthenticated) ||
+    currentView === 'admin_login';
+
   return (
     <div className="min-h-screen bg-[#F7FAF9] text-[#172B35] font-sans antialiased selection:bg-[#159B72]/20 selection:text-[#087653]">
-      
-      {/* If inside dashboard, DashboardLayout handles its own header & sidebar */}
-      {currentView === 'dashboard' && isAuthenticated ? (
+      {showSplash && <SplashIntro onComplete={handleSplashComplete} />}
+      {hidePublicNavbar ? (
         renderViewContent()
       ) : (
         <>
-          <Navbar 
-            onOpenCustomerLogin={() => handleNavigate('customer_login')} 
-            onOpenPharmacyLogin={() => handleNavigate('pharmacy_login')} 
+          <Navbar
+            onOpenCustomerLogin={() => handleNavigate('customer_login')}
+            onOpenPharmacyLogin={() => handleNavigate('pharmacy_login')}
             onOpenRegister={() => handleOpenRegistration('register_customer')}
-            onNavigate={handleNavigate} 
+            onNavigate={handleNavigate}
             currentView={currentView}
             onToggleCart={() => setIsCartOpen(true)}
           />

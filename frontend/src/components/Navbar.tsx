@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  Pill, 
   Building2, 
   User as UserIcon, 
   LogOut, 
   LayoutDashboard,
   Menu, 
   X, 
-  ExternalLink,
   ShoppingBag
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -22,6 +20,40 @@ interface NavbarProps {
   onToggleCart?: () => void;
 }
 
+// DispensaryCare brand logo component
+export const BrandLogo: React.FC<{ onClick?: () => void; size?: 'sm' | 'md' | 'lg'; dark?: boolean }> = ({ onClick, size = 'md', dark = false }) => {
+  const sizes = {
+    sm: { box: 'w-10 h-10 rounded-xl p-1', title: 'text-base', sub: 'text-[10px]' },
+    md: { box: 'w-12 h-12 rounded-2xl p-1', title: 'text-xl', sub: 'text-[11px]' },
+    lg: { box: 'w-20 h-20 rounded-3xl p-2', title: 'text-2xl', sub: 'text-xs' },
+  }[size];
+
+  return (
+    <div
+      onClick={onClick}
+      className={`flex items-center gap-3 ${onClick ? 'cursor-pointer select-none group' : ''}`}
+    >
+      {/* Actual project PNG logo */}
+      <div className={`${sizes.box} bg-white border border-[#159B72]/20 shadow-xs shrink-0 flex items-center justify-center transition-transform ${onClick ? 'group-hover:scale-105' : ''} duration-200`}>
+        <img
+          src="/assets/logo.png"
+          alt="DispensaryCare Logo"
+          className="w-full h-full object-contain object-center"
+        />
+      </div>
+      {/* Wordmark */}
+      <div className="flex flex-col leading-none">
+        <span className={`${sizes.title} font-extrabold tracking-tight ${dark ? 'text-white' : 'text-[#172B35]'} leading-none`} style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+          Dispensary<span className="text-[#159B72]">Care</span>
+        </span>
+        <span className={`${sizes.sub} ${dark ? 'text-slate-300' : 'text-[#718096]'} font-medium mt-1 hidden sm:block`}>
+          Your Health, Our Care
+        </span>
+      </div>
+    </div>
+  );
+};
+
 export const Navbar: React.FC<NavbarProps> = ({ 
   onOpenCustomerLogin, 
   onOpenPharmacyLogin, 
@@ -33,11 +65,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { user, role, isAuthenticated, logout } = useAuth();
   const { totalItems } = useCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  // Add shadow on scroll
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 10);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const navItems = [
     { id: 'home', label: 'Home' },
     { id: 'medicines', label: 'Find Medicine' },
-    { id: 'marketplace', label: 'Find Pharmacy' },
+    { id: 'pharmacies', label: 'Find Pharmacy' },
     { id: 'how_it_works', label: 'How It Works' },
     { id: 'for_pharmacies', label: 'For Pharmacy Owners' },
   ];
@@ -47,62 +87,57 @@ export const Navbar: React.FC<NavbarProps> = ({
     setMobileMenuOpen(false);
   };
 
-  return (
-    <header className="sticky top-0 z-40 bg-white border-b border-slate-200/80 shadow-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-18">
-          
-          {/* LEFT: Logo, Brand Name & Tagline */}
-          <div 
-            onClick={() => handleNavClick('home')}
-            className="flex items-center space-x-3 cursor-pointer select-none group shrink-0"
-          >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#087653] via-[#159B72] to-[#12A89D] flex items-center justify-center shadow-sm text-white font-bold transition group-hover:scale-105 duration-200">
-              <Pill className="w-5 h-5 transform -rotate-45" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xl font-black tracking-tight text-[#172B35] leading-none">
-                Dispensary<span className="text-[#159B72]">Care</span>
-              </span>
-              <span className="text-[11px] text-[#718096] font-medium tracking-tight mt-0.5 hidden sm:block">
-                HealthTech SaaS & Marketplace
-              </span>
-            </div>
-          </div>
+  const isActive = (id: string) => {
+    // medicines and marketplace are the same
+    if (id === 'medicines') return currentView === 'medicines' || currentView === 'marketplace';
+    return currentView === id;
+  };
 
-          {/* CENTER: Navigation Links (Strictly on one horizontal line) */}
-          <nav className="hidden lg:flex items-center space-x-1 xl:space-x-2 text-sm font-semibold text-[#172B35]">
-            {navItems.map((item) => {
-              const isActive = currentView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => handleNavClick(item.id)}
-                  className={`px-3.5 py-2 rounded-lg transition text-xs font-semibold whitespace-nowrap ${
-                    isActive
-                      ? 'text-[#159B72] font-bold bg-[#159B72]/10 border-b-2 border-[#159B72]'
-                      : 'text-[#718096] hover:text-[#172B35] hover:bg-slate-50'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
+  return (
+    <header
+      className={`sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/60 transition-shadow duration-200 ${
+        scrolled ? 'shadow-sm shadow-slate-200/60' : ''
+      }`}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-[68px]">
+          
+          {/* LEFT: Brand Logo */}
+          <BrandLogo onClick={() => handleNavClick('home')} size="md" />
+
+          {/* CENTER: Navigation Links */}
+          <nav className="hidden lg:flex items-center gap-1">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => handleNavClick(item.id)}
+                className={`relative px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-150 whitespace-nowrap ${
+                  isActive(item.id)
+                    ? 'text-[#159B72] bg-[#159B72]/8 font-bold'
+                    : 'text-[#64748B] hover:text-[#172B35] hover:bg-slate-50'
+                }`}
+              >
+                {item.label}
+                {isActive(item.id) && (
+                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-5 h-0.5 bg-[#159B72] rounded-full" />
+                )}
+              </button>
+            ))}
           </nav>
 
-          {/* RIGHT: Cart Drawer trigger + Customer & Pharmacy Login CTAs */}
-          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+          {/* RIGHT: Cart + Auth */}
+          <div className="flex items-center gap-2 shrink-0">
             
-            {/* Shopping Cart Pill Button with Live Badge */}
+            {/* Cart */}
             {onToggleCart && (
               <button
                 onClick={onToggleCart}
-                className="relative p-2.5 rounded-xl border border-slate-200/90 hover:border-[#159B72] text-[#172B35] hover:text-[#159B72] hover:bg-[#159B72]/5 transition flex items-center"
-                title="View Shopping Cart"
+                className="relative p-2.5 rounded-xl border border-slate-200 hover:border-[#159B72]/50 text-slate-500 hover:text-[#159B72] hover:bg-[#159B72]/5 transition-all duration-150"
+                aria-label="Shopping Cart"
               >
-                <ShoppingBag className="w-4 h-4" />
+                <ShoppingBag className="w-4.5 h-4.5" />
                 {totalItems > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-4.5 h-4.5 px-1 bg-[#159B72] text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs animate-in zoom-in-75">
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-[#159B72] text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-brand animate-scale-in">
                     {totalItems}
                   </span>
                 )}
@@ -110,139 +145,145 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
 
             {isAuthenticated && user ? (
-              <div className="flex items-center space-x-2 sm:space-x-3">
+              /* Logged-in state */
+              <div className="flex items-center gap-2.5">
                 <button
                   onClick={() => onNavigate('dashboard')}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold shadow-xs transition"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold shadow-brand transition-all duration-150"
                 >
-                  <LayoutDashboard className="w-4 h-4" />
+                  <LayoutDashboard className="w-3.5 h-3.5" />
                   <span>Dashboard</span>
                 </button>
-
-                <div className="hidden md:block text-right">
-                  <div className="text-xs font-bold text-[#172B35] leading-none">{user.first_name || user.username}</div>
-                  <div className="text-[10px] text-[#159B72] font-semibold uppercase mt-0.5">{role?.replace('_', ' ')}</div>
+                <div className="hidden md:flex flex-col items-end leading-none">
+                  <span className="text-xs font-bold text-[#172B35]">{user.first_name || user.username}</span>
+                  <span className="text-[10px] text-[#159B72] font-semibold uppercase tracking-wide mt-0.5">
+                    {role === 'PHARMACY_OWNER' ? 'Pharmacy Owner' : role === 'PHARMACY_EMPLOYEE' ? 'Staff' : role === 'SUPERADMIN' ? 'Admin' : 'Customer'}
+                  </span>
                 </div>
-
                 <button
                   onClick={logout}
-                  className="p-2 text-[#718096] hover:text-rose-600 rounded-xl hover:bg-slate-100 transition"
+                  className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all duration-150"
                   title="Sign Out"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <div className="flex items-center space-x-2 sm:space-x-2.5">
-                {/* Create Account Button */}
+              /* Logged-out state */
+              <div className="flex items-center gap-2">
+                {/* Join DispensaryCare — New Customer Registration */}
                 {onOpenRegister && (
                   <button
                     onClick={onOpenRegister}
-                    className="hidden sm:flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold text-[#087653] hover:text-[#159B72] hover:bg-[#159B72]/10 transition whitespace-nowrap"
+                    className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[#087653] bg-[#159B72]/10 hover:bg-[#159B72]/18 transition-all duration-150 whitespace-nowrap"
                   >
-                    <span>Create Account</span>
+                    <span>Join DispensaryCare</span>
                   </button>
                 )}
 
-                {/* Customer Login Button */}
+                {/* Customer Sign In */}
                 <button
                   onClick={onOpenCustomerLogin}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[#172B35] hover:text-[#159B72] hover:bg-[#159B72]/5 border border-slate-200/90 transition shadow-2xs whitespace-nowrap"
+                  className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-[#172B35] hover:text-[#159B72] border border-slate-200 hover:border-[#159B72]/40 hover:bg-[#159B72]/5 transition-all duration-150 whitespace-nowrap"
                 >
                   <UserIcon className="w-3.5 h-3.5 text-[#159B72]" />
-                  <span>Customer Login</span>
+                  <span>Customer Sign In</span>
                 </button>
 
-                {/* Pharmacy Login Button */}
+                {/* Pharmacy Portal — Owners & Employees */}
                 <button
                   onClick={onOpenPharmacyLogin}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#159B72] hover:bg-[#087653] text-white shadow-xs transition whitespace-nowrap"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-[#087653] to-[#159B72] hover:from-[#065e40] hover:to-[#087653] text-white shadow-brand transition-all duration-150 whitespace-nowrap"
+                  title="Sign in for Pharmacy Owners & Staff"
                 >
                   <Building2 className="w-3.5 h-3.5" />
-                  <span>Pharmacy Login</span>
+                  <span>Pharmacy Portal</span>
                 </button>
               </div>
             )}
 
-            {/* Mobile Menu Hamburger */}
+            {/* Hamburger */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition"
-              aria-label="Toggle navigation menu"
+              className="lg:hidden p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-all duration-150"
+              aria-label="Toggle menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
-
         </div>
+      </div>
 
-        {/* Mobile Dropdown Menu */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden py-4 border-t border-slate-100 space-y-1 bg-white">
+      {/* Mobile Dropdown */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden border-t border-slate-100 bg-white animate-fade-in">
+          {/* Nav links */}
+          <div className="px-4 py-3 space-y-1">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full text-left px-4 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  currentView === item.id 
-                    ? 'bg-[#159B72]/10 text-[#087653] font-bold' 
-                    : 'text-[#718096] hover:bg-slate-50'
+                className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                  isActive(item.id)
+                    ? 'bg-[#159B72]/10 text-[#087653] font-bold'
+                    : 'text-[#64748B] hover:bg-slate-50 hover:text-[#172B35]'
                 }`}
               >
                 {item.label}
               </button>
             ))}
+          </div>
 
-            <div className="pt-3 border-t border-slate-100 space-y-2 px-2">
-              {!isAuthenticated ? (
-                <>
-                  {onOpenRegister && (
-                    <button
-                      onClick={() => { onOpenRegister(); setMobileMenuOpen(false); }}
-                      className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-bold text-white bg-[#087653] hover:bg-[#159B72]"
-                    >
-                      <span>Create Account</span>
-                    </button>
-                  )}
+          {/* Mobile auth actions */}
+          <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-2">
+            {!isAuthenticated ? (
+              <>
+                {onOpenRegister && (
                   <button
-                    onClick={() => { onOpenCustomerLogin(); setMobileMenuOpen(false); }}
-                    className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-bold text-[#172B35] border border-slate-200"
+                    onClick={() => { onOpenRegister(); setMobileMenuOpen(false); }}
+                    className="w-full py-3 rounded-xl text-sm font-bold text-[#087653] bg-[#159B72]/10 hover:bg-[#159B72]/15 transition"
                   >
-                    <UserIcon className="w-4 h-4 text-[#159B72]" />
-                    <span>Customer Login</span>
+                    Join DispensaryCare (New Customer)
                   </button>
-                  <button
-                    onClick={() => { onOpenPharmacyLogin(); setMobileMenuOpen(false); }}
-                    className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-bold bg-[#159B72] text-white"
-                  >
-                    <Building2 className="w-4 h-4" />
-                    <span>Pharmacy Login</span>
-                  </button>
-                </>
-              ) : (
+                )}
+                <button
+                  onClick={() => { onOpenCustomerLogin(); setMobileMenuOpen(false); }}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold text-[#172B35] border border-slate-200 hover:border-[#159B72]/40"
+                >
+                  <UserIcon className="w-4 h-4 text-[#159B72]" />
+                  <span>Customer Sign In</span>
+                </button>
+                <button
+                  onClick={() => { onOpenPharmacyLogin(); setMobileMenuOpen(false); }}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold bg-gradient-to-r from-[#087653] to-[#159B72] text-white shadow-brand"
+                >
+                  <Building2 className="w-4 h-4" />
+                  <span>Pharmacy Portal (Owners & Staff)</span>
+                </button>
+              </>
+            ) : (
+              <div className="space-y-2">
+                <div className="px-2 py-1 text-xs text-[#718096]">
+                  Signed in as <strong className="text-[#172B35]">{user?.first_name || user?.username}</strong>
+                </div>
                 <button
                   onClick={() => { onNavigate('dashboard'); setMobileMenuOpen(false); }}
-                  className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-bold bg-[#159B72] text-white"
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold bg-[#159B72] text-white"
                 >
                   <LayoutDashboard className="w-4 h-4" />
                   <span>Open Dashboard</span>
                 </button>
-              )}
-
-              <a
-                href="/api/docs/"
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between px-3 py-2 text-xs text-[#718096] hover:text-[#159B72]"
-              >
-                <span>Swagger API Documentation</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
+                <button
+                  onClick={() => { logout(); setMobileMenuOpen(false); }}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50 transition"
+                >
+                  Sign Out
+                </button>
+              </div>
+            )}
           </div>
-        )}
-
-      </div>
+        </div>
+      )}
     </header>
   );
 };

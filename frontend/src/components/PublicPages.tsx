@@ -1,27 +1,12 @@
-import React from 'react';
-import { 
-  Building2, 
-  ShoppingBag, 
-  ShieldCheck, 
-  ArrowRight, 
-  Pill, 
-  MapPin, 
-  Clock, 
-  Activity, 
-  TrendingUp, 
-  Users, 
-  FileText, 
-  Truck, 
-  Percent, 
-  Award,
-  Lock,
-  Search,
-  Receipt,
-  Calendar,
-  AlertTriangle,
-  CreditCard,
-  Layers
+import React, { useState } from 'react';
+import {
+  Building2, ShoppingBag, ArrowRight, Pill, MapPin,
+  Clock, TrendingUp, Users, FileText, Truck, Receipt,
+  Calendar, AlertTriangle, CreditCard, Layers, Lock,
+  Search, Activity, Shield, Phone,
+  ChevronDown, ChevronUp
 } from 'lucide-react';
+import { BrandLogo } from './Navbar';
 
 interface PublicPageProps {
   onRegisterCustomer?: () => void;
@@ -30,645 +15,492 @@ interface PublicPageProps {
 }
 
 // ==============================================================================
-// 1. ABOUT PAGE (PART 3 E)
+// 1. PHARMACY PMS PAGE (FOR PHARMACY OWNERS)
 // ==============================================================================
-export const AboutPage: React.FC<PublicPageProps> = ({ 
-  onRegisterPharmacy 
-}) => {
+export const PharmacyPMSPage: React.FC<PublicPageProps> = ({ onRegisterPharmacy }) => {
+  const features = [
+    {
+      icon: <Building2 className="w-5 h-5" />,
+      title: "Your Own Private Store",
+      desc: "Your pharmacy operates independently. Your data, your stock, your customers — completely separate from other pharmacies.",
+      color: 'text-[#159B72] bg-[#159B72]/12',
+    },
+    {
+      icon: <Pill className="w-5 h-5" />,
+      title: "Full Medicine Catalog",
+      desc: "Add medicines with brand names, generic names, strengths, and categories. Set low-stock alerts so you never run out.",
+      color: 'text-[#12A89D] bg-[#12A89D]/12',
+    },
+    {
+      icon: <Layers className="w-5 h-5" />,
+      title: "Stock In & Stock Out",
+      desc: "Log new stock received from suppliers, and record medicines removed due to expiry or damage — with a full history.",
+      color: 'text-blue-700 bg-blue-100',
+    },
+    {
+      icon: <Calendar className="w-5 h-5" />,
+      title: "Expiry Date Tracking",
+      desc: "We automatically alert you about medicines nearing expiry. Sell oldest batches first to avoid waste and losses.",
+      color: 'text-amber-700 bg-amber-100',
+    },
+    {
+      icon: <Truck className="w-5 h-5" />,
+      title: "Supplier Management",
+      desc: "Keep a list of your distributors and purchase invoices. Track what you ordered, what arrived, and what you owe.",
+      color: 'text-purple-700 bg-purple-100',
+    },
+    {
+      icon: <Receipt className="w-5 h-5" />,
+      title: "Counter Billing (POS)",
+      desc: "Fast checkout for walk-in customers. Apply discounts, calculate change, and print a thermal receipt in seconds.",
+      color: 'text-emerald-700 bg-emerald-100',
+    },
+    {
+      icon: <TrendingUp className="w-5 h-5" />,
+      title: "Sales Records",
+      desc: "Review daily sales, cashier performance, customer invoices, and process returns with automatic stock adjustment.",
+      color: 'text-teal-700 bg-teal-100',
+    },
+    {
+      icon: <ShoppingBag className="w-5 h-5" />,
+      title: "Online Orders",
+      desc: "Receive orders placed by customers through the DispensaryCare platform. Accept, pack, and dispatch with one click.",
+      color: 'text-[#159B72] bg-[#159B72]/12',
+    },
+    {
+      icon: <Users className="w-5 h-5" />,
+      title: "Staff & Permissions",
+      desc: "Create accounts for cashiers and pharmacists with different levels of access. Keep sensitive reports visible only to owners.",
+      color: 'text-indigo-700 bg-indigo-100',
+    },
+    {
+      icon: <CreditCard className="w-5 h-5" />,
+      title: "Expense Tracking",
+      desc: "Log your store's expenses — rent, electricity, salaries, maintenance. See your true costs alongside your income.",
+      color: 'text-orange-700 bg-orange-100',
+    },
+    {
+      icon: <FileText className="w-5 h-5" />,
+      title: "Profit & Loss Reports",
+      desc: "Instantly see your gross profit, net earnings after expenses, and the total value of your current stock.",
+      color: 'text-cyan-700 bg-cyan-100',
+    },
+    {
+      icon: <Lock className="w-5 h-5" />,
+      title: "Subscription Plans",
+      desc: "Affordable monthly or yearly plans — no expensive upfront licence fee. Pay for what you use, cancel anytime.",
+      color: 'text-purple-700 bg-purple-100',
+    },
+  ];
+
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      
+    <div className="min-h-screen bg-[#F7FAF9] page-enter">
       {/* Header */}
-      <div className="text-center max-w-3xl mx-auto space-y-4">
-        <span className="text-xs font-bold text-[#159B72] uppercase tracking-wider bg-[#159B72]/10 px-3 py-1 rounded-full border border-[#159B72]/20">
-          Academic HealthTech Initiative
-        </span>
-        <h1 className="text-3xl sm:text-4xl font-black text-[#172B35] tracking-tight">
-          About DispensaryCare
-        </h1>
-        <p className="text-sm sm:text-base text-[#718096] leading-relaxed">
-          An enterprise HealthTech SaaS and multi-pharmacy discovery platform conceived and engineered at Namal University Mianwali as a Semester 05 Entrepreneurship (ENT) Project.
-        </p>
-      </div>
-
-      {/* Honest Academic Context Banner */}
-      <div className="bg-[#F0FDF8] rounded-3xl p-6 sm:p-8 border border-[#159B72]/25 shadow-xs space-y-4">
-        <div className="flex items-center space-x-2 text-[#087653] font-bold text-xs uppercase tracking-wider">
-          <Award className="w-4 h-4" />
-          <span>University Project Context & Current Development Stage</span>
-        </div>
-        <h3 className="text-xl sm:text-2xl font-black text-[#172B35]">
-          Namal University Mianwali • Semester 05 ENT Project
-        </h3>
-        <p className="text-xs sm:text-sm text-[#718096] leading-relaxed">
-          DispensaryCare is currently in its active initial development and pilot validation stage. We do not claim established commercial partnerships or large-scale market dominance; rather, our engineering focuses on delivering rigorous, auditable software adhering to international architectural standards for independent community pharmacies in Pakistan.
-        </p>
-        <div className="pt-2 flex flex-wrap gap-2 text-xs font-semibold text-[#172B35]">
-          <span className="px-3 py-1 rounded-lg bg-white border border-slate-200">
-            Ali Abbas (NUM-BSCS-2024-06)
-          </span>
-          <span className="px-3 py-1 rounded-lg bg-white border border-slate-200">
-            Muhammad Ahmad (NUM-BSCS-2024-44)
-          </span>
-          <span className="px-3 py-1 rounded-lg bg-white border border-slate-200">
-            Muhammad Ahmad (NUM-BSCS-2024-45)
-          </span>
-          <span className="px-3 py-1 rounded-lg bg-white border border-slate-200">
-            Muhammad Ali (NUM-BSCS-2024-46)
-          </span>
-        </div>
-      </div>
-
-      {/* Problem, Vision, Mission Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
-        {/* The Problem */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
-            <AlertTriangle className="w-5 h-5" />
+      <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-12 pb-10 border-b border-slate-200/60">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="badge-green mb-5 mx-auto inline-flex">
+            <Building2 className="w-3.5 h-3.5" />
+            For Pharmacy Owners
           </div>
-          <h3 className="font-bold text-base text-[#172B35]">The Problem</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Independent retail pharmacies struggle with manual bookkeeping, paper stock registers, unmonitored drug expiry losses, and untracked inventory shrinkage. Meanwhile, patients repeatedly travel between physical shops in search of critical prescribed medications.
+          <h1 className="section-heading text-4xl sm:text-5xl mb-5">
+            Run Your Pharmacy Better
+          </h1>
+          <p className="text-[#718096] text-base max-w-2xl mx-auto leading-relaxed mb-8">
+            Everything you need to manage stock, bill customers, pay staff, and grow your business — in one easy system built for local pharmacies.
           </p>
-        </div>
-
-        {/* Project Vision */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-[#159B72]/15 text-[#159B72] flex items-center justify-center font-bold">
-            <Activity className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Project Vision</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            To digitally transform local healthcare ecosystems by providing neighborhood chemists with affordable enterprise ERP tools, ensuring zero drug wastage, and offering patients immediate visibility into authentic, regulated medicine supplies.
-          </p>
-        </div>
-
-        {/* Project Mission */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-[#12A89D]/15 text-[#12A89D] flex items-center justify-center font-bold">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Project Mission</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Bridge community pharmacies and consumers through a unified, regulatory-compliant platform: verified licenses, First-Expiry-First-Out batch tracking, and atomic inventory concurrency that prevents overselling.
-          </p>
-        </div>
-
-      </div>
-
-      {/* Two-Service Business Model Explanation */}
-      <div className="bg-white rounded-3xl p-8 border border-slate-200/90 shadow-soft space-y-6">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <h3 className="text-xl sm:text-2xl font-black text-[#172B35]">
-            The Two-Service Connected Business Model
-          </h3>
-          <p className="text-xs text-[#718096]">
-            DispensaryCare does not operate standalone warehouses or sell drugs directly; it empowers local licensed chemists.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-          
-          <div className="p-6 rounded-2xl bg-[#F7FAF9] border border-slate-200/80 space-y-3">
-            <div className="flex items-center space-x-2 text-[#087653] font-bold text-xs uppercase">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              onClick={onRegisterPharmacy}
+              className="btn-primary text-sm py-3 px-7"
+            >
               <Building2 className="w-4 h-4" />
-              <span>Service 1: B2B Subscription SaaS</span>
+              Register Your Pharmacy
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <span className="text-xs text-[#718096]">Free to get started · No credit card needed</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Features grid */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="text-center mb-10">
+          <h2 className="section-heading text-2xl sm:text-3xl mb-3">Everything Your Pharmacy Needs</h2>
+          <p className="text-sm text-[#718096]">12 built-in tools, all working together — no extra software to install or configure.</p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {features.map((f, i) => (
+            <div
+              key={i}
+              className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-soft card-interactive flex flex-col gap-3"
+            >
+              <div className={`w-10 h-10 rounded-xl ${f.color} flex items-center justify-center`}>
+                {f.icon}
+              </div>
+              <h3 className="font-bold text-sm text-[#172B35]">{f.title}</h3>
+              <p className="text-xs text-[#718096] leading-relaxed flex-1">{f.desc}</p>
             </div>
-            <h4 className="font-bold text-base text-[#172B35]">Pharmacy Management System</h4>
-            <p className="text-xs text-[#718096] leading-relaxed">
-              Provides independent pharmacy owners with digital tools: FEFO inventory, supplier purchase tracking, thermal POS receipt printing, multi-tier staff RBAC, and instant profit & loss statements.
-            </p>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-[#F7FAF9] border border-slate-200/80 space-y-3">
-            <div className="flex items-center space-x-2 text-[#12A89D] font-bold text-xs uppercase">
-              <ShoppingBag className="w-4 h-4" />
-              <span>Service 2: B2C Discovery Marketplace</span>
-            </div>
-            <h4 className="font-bold text-base text-[#172B35]">Multi-Pharmacy Marketplace</h4>
-            <p className="text-xs text-[#718096] leading-relaxed">
-              Allows patients to locate verified neighborhood chemists via OpenStreetMap, compare transparent medicine prices, verify live stock availability, and place orders for counter pickup or cash on delivery.
-            </p>
-          </div>
-
+          ))}
         </div>
-      </div>
+      </section>
 
-      {/* University Project CTA */}
-      <div className="text-center pt-2">
-        <button
-          onClick={onRegisterPharmacy}
-          className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs"
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Apply to Pilot DispensaryCare at Your Pharmacy</span>
-          <ArrowRight className="w-4 h-4 ml-1" />
-        </button>
-      </div>
-
-    </div>
-  );
-};
-
-// ==============================================================================
-// 2. FOR PHARMACIES PAGE (PART 3 B - B2B SaaS)
-// ==============================================================================
-export const PharmacyPMSPage: React.FC<PublicPageProps> = ({ 
-  onRegisterPharmacy 
-}) => {
-  return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      
-      {/* Header */}
-      <div className="text-center max-w-3xl mx-auto space-y-4">
-        <span className="text-xs font-bold text-[#159B72] uppercase tracking-wider bg-[#159B72]/10 px-3 py-1 rounded-full border border-[#159B72]/20">
-          B2B Pharmacy Management SaaS
-        </span>
-        <h1 className="text-3xl sm:text-4xl font-black text-[#172B35] tracking-tight">
-          Enterprise ERP Built for Independent Pharmacies
-        </h1>
-        <p className="text-sm sm:text-base text-[#718096] leading-relaxed">
-          Upgrade your dispensary with professional stock control, batch-level tracking, counter POS billing, supplier management, and automated financial accounting in one unified cloud system.
-        </p>
-        <div className="pt-2">
-          <button
-            onClick={onRegisterPharmacy}
-            className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold shadow-md shadow-[#159B72]/20 transition"
-          >
-            <Building2 className="w-4 h-4" />
-            <span>Register Your Pharmacy</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
-          </button>
-        </div>
-      </div>
-
-      {/* Detailed Features Matrix matching requirements */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        
-        {/* 1. Independent Pharmacy Management */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-[#159B72]/15 text-[#159B72] flex items-center justify-center font-bold">
-            <Building2 className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Independent Multi-Tenant Stores</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Every pharmacy operates in complete isolation with its own private database partition, store profile, operating hours, and location data.
-          </p>
-        </div>
-
-        {/* 2. Medicine Inventory */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-[#12A89D]/15 text-[#12A89D] flex items-center justify-center font-bold">
-            <Pill className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Comprehensive Medicine Catalog</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Manage brand names, generic formulations, strengths, therapeutic categories, and prescription requirements with custom low-stock alert thresholds.
-          </p>
-        </div>
-
-        {/* 3. Stock In & Stock Out */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
-            <Layers className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Stock Inward & Outward Tracking</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Log physical receiving from distributors (Stock In) and record damaged or expired stock removals (Stock Out) with full audit trails.
-          </p>
-        </div>
-
-        {/* 4. Batch and Expiry Tracking */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">FEFO Batch & Expiry Tracking</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            First-Expiry-First-Out prioritization alerts staff to batches nearing expiry, preventing unsellable medication on shelves and eliminating capital write-offs.
-          </p>
-        </div>
-
-        {/* 5. Supplier and Purchase Management */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
-            <Truck className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Suppliers & Purchase Invoicing</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Maintain authorized pharmaceutical distributors, track purchase orders, record invoice numbers, and auto-populate inventory upon receipt approval.
-          </p>
-        </div>
-
-        {/* 6. Counter POS */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-            <Receipt className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Counter POS & Thermal Receipts</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Rapid checkout terminal supporting item search, instant discount calculations, cash handling, and print-ready thermal sales receipts.
-          </p>
-        </div>
-
-        {/* 7. Sales Management */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center font-bold">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Sales Management & Invoices</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Review detailed daily sales records, cashier breakdowns, customer invoices, and process customer product returns with automated restocking.
-          </p>
-        </div>
-
-        {/* 8. Online Order Management */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-[#159B72]/15 text-[#159B72] flex items-center justify-center font-bold">
-            <ShoppingBag className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Marketplace Order Fulfillment</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Receive incoming online orders from patients, accept to reserve batch stock, pack items, and coordinate pickup or local cash delivery.
-          </p>
-        </div>
-
-        {/* 9. Employee Permissions */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
-            <Users className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Granular Employee Permissions</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Create employee accounts with role-based controls: authorize POS counter billing while keeping sensitive Profit & Loss reports strictly confidential.
-          </p>
-        </div>
-
-        {/* 10. Expense Management */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-700 flex items-center justify-center font-bold">
-            <CreditCard className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Store Expense Tracking</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Log routine operating overhead including store rent, utility bills, staff payroll, and maintenance for comprehensive financial bookkeeping.
-          </p>
-        </div>
-
-        {/* 11. Business Reports */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-cyan-100 text-cyan-700 flex items-center justify-center font-bold">
-            <FileText className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Real-time Financial P&L Reports</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Instantly compute Gross Profit (Revenue - COGS), net earnings after overhead deductions, and calculate active warehouse stock asset valuation.
-          </p>
-        </div>
-
-        {/* 12. Subscription-Based Access */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
-            <Lock className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Subscription-Based SaaS Tiers</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Affordable monthly and annual software access tiers tailored for independent retailers, avoiding heavy upfront licensing fees.
-          </p>
-        </div>
-
-      </div>
-
-      {/* Actual Live Dashboard Preview Callout */}
-      <div className="bg-[#172B35] rounded-3xl p-8 text-white space-y-6">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+      {/* CTA Banner */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <div className="bg-gradient-to-r from-[#172B35] to-[#1e3a4a] rounded-3xl p-10 text-white flex flex-col md:flex-row items-center justify-between gap-6">
           <div>
-            <span className="text-xs font-bold text-[#159B72] uppercase tracking-wider">Live System Interface</span>
-            <h3 className="text-2xl font-black">Demonstrated in Live Workspace</h3>
-            <p className="text-xs text-slate-300 max-w-xl mt-1">
-              All 17 operational modules are active in the DispensaryCare codebase. Sign in with demo credentials (<code className="text-[#12A89D]">owner_b</code>) to test live POS transactions and inventory deductions.
+            <h3 className="text-2xl font-extrabold mb-2" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+              Ready to get started?
+            </h3>
+            <p className="text-slate-300 text-sm max-w-md">
+              Register your pharmacy today, submit your license, and go live within 24 hours after approval.
             </p>
           </div>
           <button
             onClick={onRegisterPharmacy}
-            className="px-6 py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-sm whitespace-nowrap"
+            className="shrink-0 px-8 py-4 rounded-xl bg-[#159B72] hover:bg-[#12A89D] text-white text-sm font-bold transition shadow-brand whitespace-nowrap"
           >
-            Apply for Pharmacy Onboarding
+            Register Your Pharmacy →
           </button>
         </div>
-      </div>
-
+      </section>
     </div>
   );
 };
 
 // ==============================================================================
-// 3. MARKETPLACE PAGE (PART 3 C - B2C)
+// 2. HOW IT WORKS PAGE
 // ==============================================================================
-export const MarketplacePage: React.FC<PublicPageProps> = ({ 
-  onRegisterCustomer 
-}) => {
+export const HowItWorksPage: React.FC<PublicPageProps> = ({ onRegisterCustomer, onRegisterPharmacy }) => {
+  const customerSteps = [
+    { title: "Create a Free Account", desc: "Sign up with your name, email, phone, and city. Quick and completely free." },
+    { title: "Search for Your Medicine", desc: "Type the medicine name or ingredient. See which pharmacies near you have it." },
+    { title: "Pick Your Preferred Pharmacy", desc: "Compare prices, check distance, read store hours, and choose the right one." },
+    { title: "Place Your Order", desc: "Add to cart, pick counter pickup or home delivery, and submit. No payment yet." },
+    { title: "Get a Confirmation Call", desc: "The pharmacy calls your phone to confirm before packing. This keeps everything safe." },
+    { title: "Receive Your Medicine", desc: "Pick it up from the counter, or have it delivered to your door. Pay cash on receipt." },
+  ];
+
+  const pharmacySteps = [
+    { title: "Register Your Pharmacy", desc: "Fill in your store name, address, phone number, and opening hours." },
+    { title: "Submit Your Drug Licence", desc: "Enter your official Drug Sale Licence number and upload the certificate document." },
+    { title: "Get Verified", desc: "Our team reviews your application and approves it — usually within 24 hours." },
+    { title: "Set Up Your Store", desc: "Add your location on the map, set staff permissions, and configure stock alerts." },
+    { title: "Manage Stock & Sales", desc: "Log new stock, track expiry dates, and bill walk-in customers from the POS terminal." },
+    { title: "Receive Online Orders", desc: "When a customer orders online, accept it to reserve stock automatically — no overselling." },
+  ];
+
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      
+    <div className="min-h-screen bg-[#F7FAF9] page-enter">
       {/* Header */}
-      <div className="text-center max-w-3xl mx-auto space-y-4">
-        <span className="text-xs font-bold text-[#12A89D] uppercase tracking-wider bg-[#12A89D]/10 px-3 py-1 rounded-full border border-[#12A89D]/20">
-          Consumer Medicine Discovery
-        </span>
-        <h1 className="text-3xl sm:text-4xl font-black text-[#172B35] tracking-tight">
-          Find Genuine Medicines at Verified Local Pharmacies
-        </h1>
-        <p className="text-sm sm:text-base text-[#718096] leading-relaxed">
-          Search genuine prescription and OTC medications, check actual live stock on pharmacy shelves, compare prices, and order for rapid counter pickup or cash on delivery.
-        </p>
-        <div className="pt-2">
+      <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-12 pb-10 border-b border-slate-200/60">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="badge-green mb-5 mx-auto inline-flex">Step-by-Step Guide</div>
+          <h1 className="section-heading text-4xl sm:text-5xl mb-4">How DispensaryCare Works</h1>
+          <p className="text-[#718096] text-base max-w-xl mx-auto">
+            Whether you're looking for medicine or running a pharmacy — here's exactly what happens, step by step.
+          </p>
+        </div>
+      </section>
+
+      {/* Dual journey */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+          {/* Customer journey */}
+          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft overflow-hidden">
+            <div className="bg-gradient-to-r from-[#F0FDF8] to-[#EEF9F5] px-7 py-6 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#12A89D]/15 text-[#12A89D] flex items-center justify-center">
+                  <ShoppingBag className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-lg text-[#172B35]">For Patients & Customers</h2>
+                  <p className="text-xs text-[#718096]">6 steps from search to receiving your medicine</p>
+                </div>
+              </div>
+            </div>
+            <div className="p-7 space-y-5">
+              {customerSteps.map((step, i) => (
+                <div key={i} className="flex items-start gap-4">
+                  <div className="w-7 h-7 rounded-full bg-[#12A89D] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    {i + 1}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-[#172B35]">{step.title}</h3>
+                    <p className="text-xs text-[#718096] leading-relaxed mt-0.5">{step.desc}</p>
+                  </div>
+                </div>
+              ))}
+              <button
+                onClick={onRegisterCustomer}
+                className="w-full mt-2 py-3 rounded-xl bg-[#12A89D] hover:bg-[#087653] text-white text-sm font-bold transition shadow-brand"
+              >
+                Create a Free Customer Account
+              </button>
+            </div>
+          </div>
+
+          {/* Pharmacy journey */}
+          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft overflow-hidden">
+            <div className="bg-gradient-to-r from-[#F0FDF8] to-[#EEF9F5] px-7 py-6 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#159B72]/15 text-[#159B72] flex items-center justify-center">
+                  <Building2 className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-lg text-[#172B35]">For Pharmacy Owners</h2>
+                  <p className="text-xs text-[#718096]">6 steps from sign-up to managing your digital store</p>
+                </div>
+              </div>
+            </div>
+            <div className="p-7 space-y-5">
+              {pharmacySteps.map((step, i) => (
+                <div key={i} className="flex items-start gap-4">
+                  <div className="w-7 h-7 rounded-full bg-[#159B72] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    {i + 1}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-[#172B35]">{step.title}</h3>
+                    <p className="text-xs text-[#718096] leading-relaxed mt-0.5">{step.desc}</p>
+                  </div>
+                </div>
+              ))}
+              <button
+                onClick={onRegisterPharmacy}
+                className="w-full mt-2 py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-sm font-bold transition shadow-brand"
+              >
+                Register Your Pharmacy
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Phone confirmation notice */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 flex items-start gap-4">
+          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+            <Phone className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-bold text-sm text-amber-900 mb-1">Phone Confirmation Required for Every Order</h3>
+            <p className="text-xs text-amber-800 leading-relaxed">
+              For your safety, every order placed through DispensaryCare requires a confirmation call from the pharmacy before the medicine is packed. This prevents errors, verifies prescription requirements, and protects both you and the pharmacy.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+// ==============================================================================
+// 3. MARKETPLACE / FIND MEDICINE INFO PAGE
+// ==============================================================================
+export const MarketplacePage: React.FC<PublicPageProps> = ({ onRegisterCustomer }) => {
+  const features = [
+    { icon: <Search className="w-5 h-5" />, title: "Search Any Medicine", desc: "Find by brand name (e.g. Panadol) or ingredient (Paracetamol) across all pharmacies in your area.", color: 'text-[#159B72] bg-[#159B72]/12' },
+    { icon: <MapPin className="w-5 h-5" />, title: "Find Verified Pharmacies", desc: "Every chemist you see is licensed and verified. No fake or unlicensed stores.", color: 'text-[#12A89D] bg-[#12A89D]/12' },
+    { icon: <TrendingUp className="w-5 h-5" />, title: "Compare Prices", desc: "See prices from different pharmacies side by side and find the best deal.", color: 'text-purple-700 bg-purple-100' },
+    { icon: <Activity className="w-5 h-5" />, title: "Live Availability", desc: "Stock is updated in real time. If a medicine shows available, it really is.", color: 'text-blue-700 bg-blue-100' },
+    { icon: <Receipt className="w-5 h-5" />, title: "Order & Pay on Delivery", desc: "Place an order online, then pay cash when you collect from the counter or receive at home.", color: 'text-emerald-700 bg-emerald-100' },
+    { icon: <Clock className="w-5 h-5" />, title: "Track Your Order", desc: "Watch your order status update live — from accepted, to being packed, to ready.", color: 'text-amber-700 bg-amber-100' },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#F7FAF9] page-enter">
+      <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-12 pb-10 border-b border-slate-200/60">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="badge-green mb-5 mx-auto inline-flex">
+            <ShoppingBag className="w-3.5 h-3.5" />
+            For Patients & Customers
+          </div>
+          <h1 className="section-heading text-4xl sm:text-5xl mb-5">Find Genuine Medicine Near You</h1>
+          <p className="text-[#718096] text-base max-w-2xl mx-auto leading-relaxed mb-8">
+            Search medicines, compare prices at nearby pharmacies, and place orders — all for free. No account required to browse.
+          </p>
           <button
             onClick={onRegisterCustomer}
-            className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold shadow-md shadow-[#159B72]/20 transition"
+            className="btn-primary text-sm py-3 px-7 mx-auto"
           >
             <ShoppingBag className="w-4 h-4" />
-            <span>Open Customer Marketplace</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
+            Create a Free Account
+            <ArrowRight className="w-4 h-4" />
           </button>
         </div>
-      </div>
+      </section>
 
-      {/* Feature Breakdown matching requirements */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-[#159B72]/15 text-[#159B72] flex items-center justify-center font-bold">
-            <Search className="w-5 h-5" />
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mb-12">
+          {features.map((f, i) => (
+            <div key={i} className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-soft card-interactive flex flex-col gap-3">
+              <div className={`w-10 h-10 rounded-xl ${f.color} flex items-center justify-center`}>{f.icon}</div>
+              <h3 className="font-bold text-sm text-[#172B35]">{f.title}</h3>
+              <p className="text-xs text-[#718096] leading-relaxed">{f.desc}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Prescription safety notice */}
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 flex items-start gap-4">
+          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-5 h-5" />
           </div>
-          <h3 className="font-bold text-base text-[#172B35]">Search Prescribed Medicines</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Search by brand trade name (e.g. Panadol, Augmentin, Brufen) or generic molecule (Paracetamol, Amoxicillin) across all registered chemists in your area.
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-[#12A89D]/15 text-[#12A89D] flex items-center justify-center font-bold">
-            <MapPin className="w-5 h-5" />
+          <div>
+            <h3 className="font-bold text-sm text-amber-900 mb-1">Prescription Medicines</h3>
+            <p className="text-xs text-amber-800 leading-relaxed">
+              Medicines marked as "Prescription Required" (antibiotics, controlled substances, etc.) need a valid doctor's prescription at the time of pickup or delivery. The pharmacy will verify this before handing over your order.
+            </p>
           </div>
-          <h3 className="font-bold text-base text-[#172B35]">Discover Verified Pharmacies</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Locate officially licensed neighborhood dispensaries with verified Drug Regulatory Authority (DRAP) credentials, contact phones, and operating hours.
-          </p>
         </div>
-
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
-            <Percent className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Transparent Price Comparison</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Compare retail prices across multiple nearby stores to identify affordable options and select cost-effective generic alternatives.
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
-            <Activity className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Live Shelf Availability</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Verify actual medicine availability before leaving home. Our atomic 4-state inventory prevents showing false or out-of-stock items.
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-            <Receipt className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Order Placement & Cash Payment</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Place eligible orders with Cash on Handover. Choose between rapid store counter pickup or direct Cash on Delivery (COD). No credit card required.
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
-            <Clock className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-base text-[#172B35]">Order Tracking & Purchase History</h3>
-          <p className="text-xs text-[#718096] leading-relaxed">
-            Follow the live status of your order from Pending to Accepted, Preparing, and Ready. Access full past purchase receipts in your customer dashboard.
-          </p>
-        </div>
-
-      </div>
-
-      {/* Prescription Compliance Notice */}
-      <div className="p-6 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start space-x-3 text-xs leading-relaxed">
-        <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-        <div>
-          <strong className="block font-bold text-sm mb-1">Prescription Drug Safety & Regulatory Compliance</strong>
-          Prescription-only medicines (Antibiotics, Controlled substances, Narcotic analgesics) require verification of a valid registered medical practitioner prescription upon counter collection or home delivery in compliance with DRAP regulations.
-        </div>
-      </div>
-
+      </section>
     </div>
   );
 };
 
 // ==============================================================================
-// 4. HOW IT WORKS PAGE (PART 3 D - DUAL 6-STEP JOURNEYS)
+// 4. ABOUT PAGE (professional, not academic)
 // ==============================================================================
-export const HowItWorksPage: React.FC<PublicPageProps> = ({ 
-  onRegisterCustomer, 
-  onRegisterPharmacy 
-}) => {
+export const AboutPage: React.FC<PublicPageProps> = ({ onRegisterPharmacy }) => {
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  const faqs = [
+    {
+      q: "Is DispensaryCare free to use?",
+      a: "Yes, completely free for customers. You can search medicines, compare prices, and browse pharmacies without creating an account. Creating an account to place orders is also free."
+    },
+    {
+      q: "How do I know the pharmacies are real and licensed?",
+      a: "Every pharmacy on DispensaryCare submits their Drug Sale Licence during registration. Our team manually reviews and verifies each one before approving them to appear on the platform."
+    },
+    {
+      q: "Do I need to pay online?",
+      a: "No. You never pay online through DispensaryCare. All payments are made in cash — either at the pharmacy counter when you pick up, or to the delivery person when your medicine arrives."
+    },
+    {
+      q: "What if the medicine is out of stock?",
+      a: "We only show medicines with live stock data from the pharmacy. If a medicine shows as available, the pharmacy has it on their shelf. The pharmacy also calls to confirm before packing your order."
+    },
+    {
+      q: "I am a pharmacy owner. How do I join?",
+      a: "Click 'Register Your Pharmacy', fill in your store details and submit your Drug Sale Licence. Our team will verify and approve you, usually within 24 hours."
+    },
+  ];
+
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      
-      {/* Header */}
-      <div className="text-center max-w-3xl mx-auto space-y-4">
-        <span className="text-xs font-bold text-[#159B72] uppercase tracking-wider bg-[#159B72]/10 px-3 py-1 rounded-full border border-[#159B72]/20">
-          Dual Operational Journeys
-        </span>
-        <h1 className="text-3xl sm:text-4xl font-black text-[#172B35] tracking-tight">
-          How DispensaryCare Operates
-        </h1>
-        <p className="text-sm sm:text-base text-[#718096] leading-relaxed">
-          A clear, transparent breakdown of both user journeys: from patient prescription search to pharmacy owner store management.
-        </p>
-      </div>
-
-      {/* Side-by-Side Dual 6-Step Journeys */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-        
-        {/* CUSTOMER JOURNEY (6 STEPS) */}
-        <div className="bg-white rounded-3xl p-7 border border-slate-200/90 shadow-soft space-y-6">
-          <div className="flex items-center space-x-3 pb-2 border-b border-slate-100">
-            <div className="w-11 h-11 rounded-2xl bg-[#12A89D]/15 text-[#12A89D] flex items-center justify-center font-bold">
-              <ShoppingBag className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="font-bold text-lg text-[#172B35]">Customer Journey</h3>
-              <p className="text-xs text-[#718096]">6 steps to authentic medicines and cash pickup</p>
-            </div>
+    <div className="min-h-screen bg-[#F7FAF9] page-enter">
+      {/* Hero */}
+      <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-12 pb-12 border-b border-slate-200/60">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="mb-6 flex justify-center">
+            <BrandLogo size="lg" />
           </div>
+          <h1 className="section-heading text-3xl sm:text-4xl mb-4">
+            About DispensaryCare
+          </h1>
+          <p className="text-[#718096] text-base leading-relaxed max-w-2xl mx-auto">
+            DispensaryCare connects patients with verified local pharmacies in Pakistan. We make it easy to find the right medicine, compare prices, and place orders — all from your phone.
+          </p>
+        </div>
+      </section>
 
-          <div className="space-y-4 text-xs text-[#718096]">
-            
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#12A89D] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                1
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Create an Account</strong>
-                Register with your basic name, email, phone number, and city to access personal order history.
-              </div>
+      {/* Mission cards */}
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-14">
+          {[
+            {
+              icon: <AlertTriangle className="w-6 h-6 text-rose-500" />,
+              bg: 'bg-rose-50 border-rose-100',
+              title: "The Problem We're Solving",
+              desc: "Patients in Pakistan often visit multiple pharmacies to find a single prescribed medicine — wasting time, money, and energy. Many pharmacies still use paper registers with no way to check stock online.",
+            },
+            {
+              icon: <Activity className="w-6 h-6 text-[#159B72]" />,
+              bg: 'bg-[#F0FDF8] border-[#159B72]/20',
+              title: "What We Do",
+              desc: "We give pharmacies digital tools to manage their stock, billing, and staff — and we give patients a simple way to find medicines nearby, compare prices, and order online.",
+            },
+            {
+              icon: <Shield className="w-6 h-6 text-[#12A89D]" />,
+              bg: 'bg-[#F0FFFE] border-[#12A89D]/20',
+              title: "Our Promise to You",
+              desc: "Only verified, licensed pharmacies. Real-time stock. No fake prices. Cash payments only. Your information is kept private and never shared without your consent.",
+            },
+          ].map((c, i) => (
+            <div key={i} className={`${c.bg} border rounded-2xl p-6 shadow-soft`}>
+              <div className="mb-4">{c.icon}</div>
+              <h3 className="font-bold text-base text-[#172B35] mb-2">{c.title}</h3>
+              <p className="text-xs text-[#718096] leading-relaxed">{c.desc}</p>
             </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#12A89D] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                2
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Search for Medicines</strong>
-                Search by brand or generic name to see which community dispensaries have active stock.
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#12A89D] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                3
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Select a Pharmacy</strong>
-                Choose your preferred store based on distance, price comparison, opening hours, and verified status.
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#12A89D] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                4
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Place an Eligible Order</strong>
-                Add items to cart, select Counter Pickup or Cash on Delivery (COD), and submit with zero upfront online payment.
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#12A89D] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                5
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Track the Order</strong>
-                Watch live status updates as the pharmacy reviews, accepts, and packs your order in real time.
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#12A89D] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                6
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Receive or Collect the Order</strong>
-                Collect from the store counter or receive doorstep delivery, inspect packages, and hand over cash.
-              </div>
-            </div>
-
-          </div>
-
-          <button
-            onClick={onRegisterCustomer}
-            className="w-full py-2.5 rounded-xl bg-[#12A89D] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs"
-          >
-            Start as Customer
-          </button>
+          ))}
         </div>
 
-        {/* PHARMACY JOURNEY (6 STEPS) */}
-        <div className="bg-white rounded-3xl p-7 border border-slate-200/90 shadow-soft space-y-6">
-          <div className="flex items-center space-x-3 pb-2 border-b border-slate-100">
-            <div className="w-11 h-11 rounded-2xl bg-[#159B72]/15 text-[#159B72] flex items-center justify-center font-bold">
-              <Building2 className="w-6 h-6" />
+        {/* Two services */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft p-8 mb-14">
+          <h2 className="section-heading text-2xl mb-2 text-center">Two Services, One Platform</h2>
+          <p className="text-sm text-[#718096] text-center mb-8">DispensaryCare serves two groups of users, both connected through the same platform.</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-[#F0FDF8] border border-[#159B72]/20 rounded-2xl p-6">
+              <div className="flex items-center gap-2 mb-3">
+                <Building2 className="w-4 h-4 text-[#159B72]" />
+                <span className="text-xs font-bold text-[#159B72] uppercase tracking-wider">For Pharmacy Owners</span>
+              </div>
+              <h3 className="font-bold text-base text-[#172B35] mb-2">Pharmacy Management System</h3>
+              <p className="text-xs text-[#718096] leading-relaxed">
+                A complete digital system for managing medicine inventory, tracking expiry dates, billing walk-in customers, managing staff, and receiving online orders — all in one dashboard.
+              </p>
             </div>
-            <div>
-              <h3 className="font-bold text-lg text-[#172B35]">Pharmacy Owner Journey</h3>
-              <p className="text-xs text-[#718096]">6 steps from verification to digital sales ERP</p>
+            <div className="bg-white border border-slate-200 rounded-2xl p-6">
+              <div className="flex items-center gap-2 mb-3">
+                <ShoppingBag className="w-4 h-4 text-[#12A89D]" />
+                <span className="text-xs font-bold text-[#12A89D] uppercase tracking-wider">For Patients & Customers</span>
+              </div>
+              <h3 className="font-bold text-base text-[#172B35] mb-2">Medicine Discovery Marketplace</h3>
+              <p className="text-xs text-[#718096] leading-relaxed">
+                Search medicines, check live stock at nearby pharmacies, compare prices, and place orders for pickup or home delivery — with no online payment required.
+              </p>
             </div>
           </div>
+        </div>
 
-          <div className="space-y-4 text-xs text-[#718096]">
-            
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#159B72] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                1
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Register the Pharmacy</strong>
-                Submit store details, contact phone, operating address, city, and daily opening hours.
+        {/* FAQ */}
+        <div>
+          <h2 className="section-heading text-2xl mb-6 text-center">Common Questions</h2>
+          <div className="space-y-3 max-w-3xl mx-auto">
+            {faqs.map((faq, i) => (
+              <div key={i} className="bg-white rounded-2xl border border-slate-200/80 shadow-soft overflow-hidden">
+                <button
+                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                  className="w-full px-6 py-4 text-left flex items-center justify-between gap-3 hover:bg-slate-50/80 transition"
+                >
+                  <span className="font-semibold text-sm text-[#172B35]">{faq.q}</span>
+                  {openFaq === i
+                    ? <ChevronUp className="w-4 h-4 text-[#159B72] shrink-0" />
+                    : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                  }
+                </button>
+                {openFaq === i && (
+                  <div className="px-6 pb-5 text-xs text-[#718096] leading-relaxed border-t border-slate-100 pt-4 animate-fade-in">
+                    {faq.a}
+                  </div>
+                )}
               </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#159B72] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                2
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Submit License Information</strong>
-                Enter official Drug Sale License (DSL) registration number and upload certificate document for verification.
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#159B72] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                3
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Complete Verification</strong>
-                DispensaryCare Super Administrator reviews submitted documentation and approves platform activation.
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#159B72] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                4
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Set Up the Pharmacy Profile</strong>
-                Configure OpenStreetMap coordinates, assign employee cashier permissions, and set low-stock thresholds.
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#159B72] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                5
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Manage Inventory and Sales</strong>
-                Log inward stock with batch numbers and expiry dates; operate counter POS with instant thermal receipt generation.
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <span className="w-6 h-6 rounded-full bg-[#159B72] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-                6
-              </span>
-              <div>
-                <strong className="text-[#172B35] text-sm block">Receive and Process Online Orders</strong>
-                Review customer orders; accepting automatically reserves batch stock without overselling risks.
-              </div>
-            </div>
-
+            ))}
           </div>
+        </div>
 
+        {/* CTA */}
+        <div className="mt-14 text-center">
           <button
             onClick={onRegisterPharmacy}
-            className="w-full py-2.5 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs"
+            className="btn-primary text-sm py-3 px-8 mx-auto"
           >
-            Register Pharmacy
+            <Building2 className="w-4 h-4" />
+            Register Your Pharmacy
+            <ArrowRight className="w-4 h-4" />
           </button>
         </div>
-
-      </div>
-
+      </section>
     </div>
   );
 };

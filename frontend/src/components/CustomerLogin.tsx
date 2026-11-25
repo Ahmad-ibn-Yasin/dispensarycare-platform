@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { 
-  ShoppingBag, 
-  Lock, 
-  User as UserIcon, 
-  Eye, 
-  EyeOff, 
-  ArrowLeft, 
-  AlertCircle, 
-  ArrowRight
+import {
+  ShoppingBag,
+  Lock,
+  User as UserIcon,
+  Eye,
+  EyeOff,
+  ArrowLeft,
+  AlertCircle,
+  ArrowRight,
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { BrandLogo } from './Navbar';
+import { ForgotPasswordModal } from './ForgotPasswordModal';
 
 interface CustomerLoginProps {
   onSuccess: () => void;
@@ -23,17 +25,18 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
   onNavigateRegister,
   onNavigateHome,
 }) => {
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier || !password) {
-      setError('Please enter your username/email and password.');
+      setError('Please enter your email or username and your password.');
       return;
     }
 
@@ -48,7 +51,13 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
 
       const userData = res.data.user;
 
-      // Ensure customer login logs user in and redirects to customer dashboard
+      if (userData.role !== 'CUSTOMER') {
+        setError('This sign-in page is for customers only. Please use the Pharmacy Login page for store or staff accounts.');
+        logout();
+        setLoading(false);
+        return;
+      }
+
       login(
         { access: res.data.access, refresh: res.data.refresh },
         userData
@@ -58,7 +67,7 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
     } catch (err: any) {
       const message =
         err.response?.data?.detail ||
-        'Invalid credentials. Please verify your username and password.';
+        'We could not sign you in. Please check your email/username and password.';
       setError(message);
     } finally {
       setLoading(false);
@@ -66,37 +75,39 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
   };
 
   return (
-    <div className="min-h-[calc(100vh-4.5rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-[#F7FAF9] via-white to-[#F7FAF9]">
-      <div className="max-w-md w-full space-y-8">
+    <div className="min-h-[calc(100vh-4.25rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-hero page-enter">
+      <div className="max-w-md w-full space-y-6">
         
         {/* Back Link */}
         <button
           onClick={onNavigateHome}
-          className="inline-flex items-center space-x-1.5 text-xs font-semibold text-[#718096] hover:text-[#159B72] transition"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#718096] hover:text-[#159B72] transition"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Public Website</span>
+          <span>Back to Home</span>
         </button>
 
         {/* Card */}
-        <div className="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/90 shadow-md shadow-slate-200/50 space-y-6">
+        <div className="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/80 shadow-soft space-y-6">
           
           {/* Header */}
-          <div className="text-center space-y-2">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#159B72]/10 border border-[#159B72]/20 flex items-center justify-center text-[#159B72] mb-3">
-              <ShoppingBag className="w-7 h-7" />
+          <div className="text-center space-y-3">
+            <div className="flex justify-center">
+              <BrandLogo size="md" />
             </div>
-            <h2 className="text-2xl font-black tracking-tight text-[#172B35]">
-              Customer Portal Login
-            </h2>
-            <p className="text-xs text-[#718096] max-w-sm mx-auto">
-              Sign in to search local pharmacies, track your medicine orders, and view order receipts.
-            </p>
+            <div className="pt-2">
+              <h2 className="text-2xl font-extrabold tracking-tight text-[#172B35]">
+                Customer Sign In
+              </h2>
+              <p className="text-xs text-[#718096] max-w-xs mx-auto mt-1 leading-relaxed">
+                Sign in to place medicine orders, track deliveries, and view your order history.
+              </p>
+            </div>
           </div>
 
           {/* Error Banner */}
           {error && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start space-x-2.5">
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -106,7 +117,7 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-[#172B35] mb-1.5">
-                Username or Email Address
+                Email or Username
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -117,8 +128,8 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="e.g. regular_customer or email@example.com"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#159B72] focus:border-transparent outline-hidden transition"
+                  placeholder="Enter your email or username"
+                  className="input-base"
                 />
               </div>
             </div>
@@ -128,9 +139,13 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
                 <label className="block text-xs font-bold text-[#172B35]">
                   Password
                 </label>
-                <span className="text-[11px] text-[#718096] hover:text-[#159B72] cursor-pointer">
-                  Forgot password?
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(true)}
+                  className="text-[11px] font-semibold text-[#159B72] hover:underline"
+                >
+                  Forgot Password?
+                </button>
               </div>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -141,44 +156,31 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your customer password"
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#159B72] focus:border-transparent outline-hidden transition"
+                  placeholder="Enter your password"
+                  className="input-base pr-10"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 transition"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            {/* Quick Demo Credential Pill */}
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-[#718096] flex items-center justify-between">
-              <span>Demo Customer:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setIdentifier('regular_customer');
-                  setPassword('CustomerPass123!');
-                }}
-                className="font-bold text-[#159B72] hover:underline"
-              >
-                Auto-fill (regular_customer)
-              </button>
-            </div>
-
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center space-x-2 py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold shadow-md shadow-[#159B72]/20 transition disabled:opacity-50"
+              className="w-full btn-primary py-3 rounded-xl text-sm disabled:opacity-50"
             >
               {loading ? (
                 <span>Signing in...</span>
               ) : (
                 <>
-                  <span>Sign In as Customer</span>
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>Sign In</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -186,15 +188,15 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
           </form>
 
           {/* Footer Register Link */}
-          <div className="pt-4 border-t border-slate-100 text-center space-y-2">
+          <div className="pt-4 border-t border-slate-100 text-center">
             <p className="text-xs text-[#718096]">
-              New to DispensaryCare?{' '}
+              Don't have an account yet?{' '}
               <button
                 type="button"
                 onClick={onNavigateRegister}
                 className="font-bold text-[#159B72] hover:underline"
               >
-                Create a Free Customer Account
+                Join DispensaryCare
               </button>
             </p>
           </div>
@@ -202,6 +204,12 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
         </div>
 
       </div>
+
+      <ForgotPasswordModal
+        isOpen={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        portal="customer"
+      />
     </div>
   );
 };

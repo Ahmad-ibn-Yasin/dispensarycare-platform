@@ -12,6 +12,8 @@ from accounts.views import (
     SuperAdminCustomerListView,
     SuperAdminCustomerActionView,
     AuditLogListView,
+    PasswordResetRequestView,
+    PasswordResetConfirmView,
 )
 
 app_name = 'accounts'
@@ -35,6 +37,10 @@ urlpatterns = [
 
     # Profile Management
     path('profile/', UserProfileView.as_view(), name='profile'),
+
+    # Password Recovery (Customer & Pharmacy only)
+    path('password-reset/request/', PasswordResetRequestView.as_view(), name='password_reset_request'),
+    path('password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
 
     # Super Admin Management Endpoints
     path('admin/overview/', SuperAdminOverviewView.as_view(), name='admin_overview'),

@@ -14,80 +14,303 @@
   body {
     background-color: #F7FAF9;
     color: #172B35;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     margin: 0;
     padding: 0;
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  h1, h2, h3, h4, h5 {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    font-weight: 800;
+  }
 }
 
-/* Custom Soft Shadows */
+/* ============================================================
+   BRAND SHADOWS & EFFECTS
+   ============================================================ */
 .shadow-soft {
   box-shadow: 0 4px 20px -2px rgba(23, 43, 53, 0.06), 0 2px 6px -1px rgba(23, 43, 53, 0.04);
+}
+
+.shadow-brand {
+  box-shadow: 0 8px 24px -4px rgba(21, 155, 114, 0.18), 0 2px 8px -2px rgba(21, 155, 114, 0.1);
 }
 
 .shadow-card-hover {
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .shadow-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 32px -4px rgba(21, 155, 114, 0.14), 0 4px 12px -2px rgba(23, 43, 53, 0.08);
+}
+
+/* ============================================================
+   GLASSMORPHISM
+   ============================================================ */
+.glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.glass-dark {
+  background: rgba(23, 43, 53, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* ============================================================
+   GRADIENTS
+   ============================================================ */
+.bg-gradient-brand {
+  background: linear-gradient(135deg, #087653 0%, #159B72 50%, #12A89D 100%);
+}
+
+.bg-gradient-hero {
+  background: linear-gradient(160deg, #F0FDF8 0%, #F7FAF9 60%, #EEF9F5 100%);
+}
+
+.bg-gradient-emerald-teal {
+  background: linear-gradient(135deg, #159B72 0%, #12A89D 100%);
+}
+
+.text-gradient-brand {
+  background: linear-gradient(135deg, #087653, #12A89D);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ============================================================
+   BRAND UTILITY CLASSES
+   ============================================================ */
+.bg-brand-primary { background-color: #159B72; }
+.bg-brand-dark { background-color: #087653; }
+.bg-brand-teal { background-color: #12A89D; }
+.bg-brand-light { background-color: #F7FAF9; }
+.text-brand-primary { color: #159B72; }
+.text-brand-dark { color: #087653; }
+.text-brand-teal { color: #12A89D; }
+.text-brand-main { color: #172B35; }
+.text-brand-muted { color: #718096; }
+.border-brand-primary { border-color: #159B72; }
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-6px); }
+}
+@keyframes pulseGreen {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(21, 155, 114, 0.4); }
+  50%       { box-shadow: 0 0 0 8px rgba(21, 155, 114, 0); }
+}
+
+.animate-fade-in-up  { animation: fadeInUp 0.5s ease both; }
+.animate-fade-in     { animation: fadeIn 0.4s ease both; }
+.animate-scale-in    { animation: scaleIn 0.3s ease both; }
+.animate-float       { animation: float 3s ease-in-out infinite; }
+.animate-pulse-green { animation: pulseGreen 2s ease-in-out infinite; }
+
+.animate-delay-100 { animation-delay: 0.1s; }
+.animate-delay-200 { animation-delay: 0.2s; }
+.animate-delay-300 { animation-delay: 0.3s; }
+.animate-delay-400 { animation-delay: 0.4s; }
+
+/* Skeleton loading shimmer */
+.skeleton {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e8e8e8 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* ============================================================
+   INTERACTIVE COMPONENTS
+   ============================================================ */
+
+/* Smooth nav transition */
+.nav-link {
+  position: relative;
+  transition: color 0.2s ease;
+}
+.nav-link::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  right: 50%;
+  height: 2px;
+  background: #159B72;
+  transition: left 0.2s ease, right 0.2s ease;
+  border-radius: 1px;
+}
+.nav-link.active::after,
+.nav-link:hover::after {
+  left: 0;
+  right: 0;
+}
+
+/* Medicine / pharmacy cards */
+.card-interactive {
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+}
+.card-interactive:hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 28px -4px rgba(21, 155, 114, 0.12), 0 4px 12px -2px rgba(23, 43, 53, 0.06);
 }
 
-/* Custom Brand Utilities */
-.bg-brand-primary {
-  background-color: #159B72;
+/* Button base */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.5rem;
+  background: linear-gradient(135deg, #159B72, #12A89D);
+  color: white;
+  font-weight: 700;
+  font-size: 0.8125rem;
+  border-radius: 0.75rem;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 14px -2px rgba(21, 155, 114, 0.35);
 }
-.bg-brand-dark {
-  background-color: #087653;
+.btn-primary:hover {
+  background: linear-gradient(135deg, #087653, #159B72);
+  box-shadow: 0 6px 20px -2px rgba(21, 155, 114, 0.45);
+  transform: translateY(-1px);
 }
-.bg-brand-teal {
-  background-color: #12A89D;
+.btn-primary:active {
+  transform: translateY(0);
 }
-.bg-brand-light {
-  background-color: #F7FAF9;
-}
-.text-brand-primary {
-  color: #159B72;
-}
-.text-brand-dark {
-  color: #087653;
-}
-.text-brand-teal {
-  color: #12A89D;
-}
-.text-brand-main {
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.5rem;
+  background: white;
   color: #172B35;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  border-radius: 0.75rem;
+  border: 1.5px solid #E2E8F0;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
-.text-brand-muted {
-  color: #718096;
-}
-.border-brand-primary {
+.btn-secondary:hover {
   border-color: #159B72;
+  color: #159B72;
+  background: rgba(21, 155, 114, 0.04);
 }
 
-/* Modern Gradient Elements */
-.bg-gradient-emerald-teal {
-  background: linear-gradient(135deg, #159B72 0%, #12A89D 100%);
-}
-.bg-gradient-hero {
-  background: linear-gradient(180deg, #F0FDF8 0%, #F7FAF9 100%);
-}
-
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #F1F5F9;
-}
-::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+/* ============================================================
+   BADGE STYLES
+   ============================================================ */
+.badge-green {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  background: rgba(21, 155, 114, 0.1);
+  color: #087653;
+  border: 1px solid rgba(21, 155, 114, 0.2);
   border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+
+/* ============================================================
+   SECTION PATTERNS
+   ============================================================ */
+.section-heading {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-weight: 800;
+  color: #172B35;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+/* ============================================================
+   FORM INPUTS
+   ============================================================ */
+.input-base {
+  width: 100%;
+  padding: 0.65rem 1rem 0.65rem 2.75rem;
+  background: #F8FAFC;
+  border: 1.5px solid #E2E8F0;
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #172B35;
+  transition: all 0.2s ease;
+  outline: none;
+}
+.input-base:focus {
+  border-color: #159B72;
+  background: white;
+  box-shadow: 0 0 0 3px rgba(21, 155, 114, 0.1);
+}
+.input-base::placeholder {
+  color: #A0AEC0;
+}
+
+/* ============================================================
+   SCROLLBAR
+   ============================================================ */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #F1F5F9; }
+::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+/* ============================================================
+   PAGE TRANSITION & ACCESSIBILITY
+   ============================================================ */
+.page-enter {
+  animation: fadeInUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes splashFadeOut {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.03); visibility: hidden; }
+}
+
+.animate-splash-exit {
+  animation: splashFadeOut 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,20 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Lock, 
-  User as UserIcon, 
-  Building, 
-  AlertCircle, 
-  CheckCircle, 
-  Phone, 
-  Mail, 
-  MapPin, 
-  KeyRound, 
-  ArrowRight 
+import {
+  X,
+  Lock,
+  User as UserIcon,
+  Building2,
+  AlertCircle,
+  CheckCircle,
+  Phone,
+  Mail,
+  MapPin,
+  KeyRound,
+  ArrowRight,
+  Upload,
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import type { UserRole } from '../types';
+import { BrandLogo } from './Navbar';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -22,18 +23,29 @@ interface AuthModalProps {
   initialTab?: 'login' | 'register_customer' | 'register_pharmacy';
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTab = 'login' }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({
+  isOpen,
+  onClose,
+  initialTab = 'register_customer',
+}) => {
   const { login } = useAuth();
-  const [tab, setTab] = useState<'login' | 'register_customer' | 'register_pharmacy' | 'otp_verify'>(initialTab);
+  const [tab, setTab] = useState<'register_customer' | 'register_pharmacy' | 'otp_verify'>(
+    initialTab === 'register_pharmacy' ? 'register_pharmacy' : 'register_customer'
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Login form state
-  const [loginUsername, setLoginUsername] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
+  // Sync tab when modal opens or initialTab changes
+  useEffect(() => {
+    if (isOpen) {
+      setTab(initialTab === 'register_pharmacy' ? 'register_pharmacy' : 'register_customer');
+      setError(null);
+      setSuccessMsg(null);
+    }
+  }, [isOpen, initialTab]);
 
-  // Customer register form state (compulsory fields)
+  // Customer register form state
   const [custFullName, setCustFullName] = useState('');
   const [custEmail, setCustEmail] = useState('');
   const [custPhone, setCustPhone] = useState('');
@@ -74,31 +86,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
 
   if (!isOpen) return null;
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiClient.post('/auth/login/', {
-        username: loginUsername,
-        password: loginPassword,
-      });
-      login(
-        { access: res.data.access, refresh: res.data.refresh },
-        res.data.user
-      );
-      onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Invalid username or password. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleCustomerRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (custPassword !== custPasswordConfirm) {
-      setError('Passwords do not match.');
+      setError('Your passwords do not match. Please check and try again.');
       return;
     }
     setLoading(true);
@@ -118,7 +109,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
         setOtpEmail(res.data.email || custEmail.trim().toLowerCase());
         setTab('otp_verify');
         setResendCooldown(60);
-        setSuccessMsg('Verification code sent to your email! Please enter it below to activate your account.');
+        setSuccessMsg('We sent a 6-digit verification code to your email. Enter it below to finish creating your account.');
       } else if (res.data.tokens) {
         login(
           { access: res.data.tokens.access, refresh: res.data.tokens.refresh },
@@ -128,8 +119,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
       }
     } catch (err: any) {
       const errData = err.response?.data;
-      const msg = typeof errData === 'object' ? Object.values(errData).flat().join(' ') : 'Registration failed.';
-      setError(msg || 'Registration failed.');
+      const msg =
+        typeof errData === 'object'
+          ? Object.values(errData).flat().join(' ')
+          : 'Could not create your account. Please check your details and try again.';
+      setError(msg || 'Could not create your account. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -138,7 +132,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
   const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault();
     if (otpCode.length < 4) {
-      setError('Please enter the 6-digit verification code.');
+      setError('Please enter the 6-digit code sent to your email.');
       return;
     }
     setLoading(true);
@@ -154,14 +148,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
           { access: res.data.tokens.access, refresh: res.data.tokens.refresh },
           res.data.user
         );
-        setSuccessMsg('Email verified successfully! Welcome to DispensaryCare.');
+        setSuccessMsg('Email verified! Welcome to DispensaryCare.');
         setTimeout(() => onClose(), 800);
       } else {
         setSuccessMsg('Email verified! You can now sign in.');
-        setTab('login');
+        setTimeout(() => onClose(), 1000);
       }
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Invalid or expired verification code.');
+      setError(err.response?.data?.detail || 'That code is invalid or expired. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -174,9 +168,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
     try {
       const res = await apiClient.post('/auth/resend-otp/', { email: otpEmail });
       setResendCooldown(res.data.cooldown_seconds || 60);
-      setSuccessMsg('A new verification code has been emailed to you.');
+      setSuccessMsg('We sent a new verification code to your email.');
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to resend code. Please try again later.');
+      setError(err.response?.data?.detail || 'Could not resend the code right now. Please try again in a moment.');
     } finally {
       setLoading(false);
     }
@@ -185,7 +179,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
   const handlePharmacyRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pharmOwnerPassword !== pharmOwnerPasswordConfirm) {
-      setError('Passwords do not match.');
+      setError('Your passwords do not match. Please check and try again.');
       return;
     }
     setLoading(true);
@@ -212,280 +206,209 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
       const res = await apiClient.post('/auth/register/pharmacy/', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      login(
-        { access: res.data.tokens.access, refresh: res.data.tokens.refresh },
-        res.data.user
-      );
-      setSuccessMsg('Pharmacy registered successfully! Application submitted for Super Admin review.');
-      setTimeout(() => {
-        onClose();
-      }, 1500);
+      if (res.data.requires_otp) {
+        setOtpEmail(res.data.email || pharmOwnerEmail.trim().toLowerCase());
+        setTab('otp_verify');
+        setResendCooldown(60);
+        setSuccessMsg(
+          res.data.message ||
+            'Pharmacy registered! Please enter the 6-digit verification code sent to your email. Your pharmacy application remains pending admin review.'
+        );
+      } else {
+        login(
+          { access: res.data.tokens.access, refresh: res.data.tokens.refresh },
+          res.data.user
+        );
+        setSuccessMsg('Your pharmacy has been registered and submitted for verification!');
+        setTimeout(() => {
+          onClose();
+        }, 1500);
+      }
     } catch (err: any) {
       const errData = err.response?.data;
-      const msg = typeof errData === 'object' ? Object.values(errData).flat().join(' ') : 'Pharmacy registration failed.';
+      const msg =
+        typeof errData === 'object'
+          ? Object.values(errData).flat().join(' ')
+          : 'Could not register your pharmacy. Please check your details and try again.';
       setError(msg || 'Pharmacy registration failed.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleQuickDemoLogin = (role: UserRole) => {
-    if (role === 'SUPERADMIN') {
-      setLoginUsername('super_admin');
-      setLoginPassword('AdminPass123!');
-    } else if (role === 'PHARMACY_OWNER') {
-      setLoginUsername('owner_b');
-      setLoginPassword('OwnerPass123!');
-    } else if (role === 'CUSTOMER') {
-      setLoginUsername('regular_customer');
-      setLoginPassword('CustomerPass123!');
-    }
-  };
+  const isPharmacy = tab === 'register_pharmacy';
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden relative animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden relative animate-scale-in">
         
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition"
+          className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1.5 rounded-xl hover:bg-slate-100 transition z-10"
+          aria-label="Close"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Modal Header */}
-        <div className="bg-[#172B35] px-6 pt-6 pb-4 text-white">
-          <h2 className="text-xl font-bold tracking-tight">Dispensary<span className="text-[#159B72]">Care</span> Authentication</h2>
-          <p className="text-xs text-slate-300 mt-1">Role-Based Access Control & Multi-Tenant Security</p>
-
-          {/* Navigation Tabs */}
-          {tab !== 'otp_verify' && (
-            <div className="flex space-x-1 mt-4 bg-slate-800/80 p-1 rounded-xl text-xs font-medium">
-              <button
-                onClick={() => { setTab('login'); setError(null); setSuccessMsg(null); }}
-                className={`flex-1 py-1.5 rounded-lg transition ${tab === 'login' ? 'bg-[#159B72] text-white font-bold' : 'text-slate-400 hover:text-white'}`}
-              >
-                Sign In
-              </button>
-              <button
-                onClick={() => { setTab('register_customer'); setError(null); setSuccessMsg(null); }}
-                className={`flex-1 py-1.5 rounded-lg transition ${tab === 'register_customer' ? 'bg-[#12A89D] text-white font-bold' : 'text-slate-400 hover:text-white'}`}
-              >
-                Customer Signup
-              </button>
-              <button
-                onClick={() => { setTab('register_pharmacy'); setError(null); setSuccessMsg(null); }}
-                className={`flex-1 py-1.5 rounded-lg transition ${tab === 'register_pharmacy' ? 'bg-[#087653] text-white font-bold' : 'text-slate-400 hover:text-white'}`}
-              >
-                Register Pharmacy
-              </button>
-            </div>
-          )}
+        <div className="bg-gradient-to-r from-[#F0FDF8] to-[#EEF9F5] px-6 pt-6 pb-5 border-b border-slate-200/70">
+          <div className="mb-3">
+            <BrandLogo size="sm" />
+          </div>
+          <h2 className="text-xl font-extrabold tracking-tight text-[#172B35]">
+            {tab === 'otp_verify'
+              ? 'Verify Your Email'
+              : isPharmacy
+              ? 'Register Your Pharmacy'
+              : 'Create a Free Customer Account'}
+          </h2>
+          <p className="text-xs text-[#718096] mt-1">
+            {tab === 'otp_verify'
+              ? 'One quick step to activate your account.'
+              : isPharmacy
+              ? 'Enter your owner details and drug sale licence to join DispensaryCare.'
+              : 'Order medicines from verified local pharmacies and track your orders.'}
+          </p>
         </div>
 
         {/* Content Body */}
         <div className="p-6 max-h-[75vh] overflow-y-auto">
           {error && (
-            <div className="mb-4 bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 rounded-xl text-xs flex items-center space-x-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <div className="mb-4 bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2.5 rounded-xl text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {successMsg && (
-            <div className="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-2 rounded-xl text-xs flex items-center space-x-2">
-              <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600" />
+            <div className="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3.5 py-2.5 rounded-xl text-xs flex items-start gap-2">
+              <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
               <span>{successMsg}</span>
             </div>
           )}
 
-          {/* 1. Login Tab */}
-          {tab === 'login' && (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Username or Email</label>
-                <div className="relative">
-                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    required
-                    value={loginUsername}
-                    onChange={(e) => setLoginUsername(e.target.value)}
-                    placeholder="Enter username or email"
-                    className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="password"
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-[#159B72] hover:bg-[#087653] text-white font-bold py-2.5 rounded-xl text-xs transition shadow-md disabled:opacity-50"
-              >
-                {loading ? 'Authenticating...' : 'Sign In'}
-              </button>
-
-              {/* Demo Fast Login Pills */}
-              <div className="pt-4 border-t border-slate-100">
-                <span className="text-[11px] font-semibold text-slate-500 block mb-2 uppercase tracking-wider">Quick Fill Test Accounts:</span>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemoLogin('SUPERADMIN')}
-                    className="px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-lg font-medium hover:bg-purple-100 transition"
-                  >
-                    Super Admin
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemoLogin('PHARMACY_OWNER')}
-                    className="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200 rounded-lg font-medium hover:bg-teal-100 transition"
-                  >
-                    Pharmacy Owner (Shaheen)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemoLogin('CUSTOMER')}
-                    className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg font-medium hover:bg-emerald-100 transition"
-                  >
-                    Customer (Hamza)
-                  </button>
-                </div>
-              </div>
-            </form>
-          )}
-
-          {/* 2. Customer Registration Tab (Compulsory Fields) */}
+          {/* 1. Customer Registration */}
           {tab === 'register_customer' && (
-            <form onSubmit={handleCustomerRegister} className="space-y-3">
+            <form onSubmit={handleCustomerRegister} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+                <label className="block text-xs font-bold text-[#172B35] mb-1">Full Name *</label>
                 <div className="relative">
-                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     required
                     value={custFullName}
                     onChange={(e) => setCustFullName(e.target.value)}
                     placeholder="e.g. Hamza Khan"
-                    className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                    className="input-base"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Email Address *</label>
+                <label className="block text-xs font-bold text-[#172B35] mb-1">Email Address *</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     required
                     value={custEmail}
                     onChange={(e) => setCustEmail(e.target.value)}
-                    placeholder="hamza@example.com (Verification code sent here)"
-                    className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                    placeholder="you@example.com"
+                    className="input-base"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Phone Number *</label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="tel"
                       required
                       value={custPhone}
                       onChange={(e) => setCustPhone(e.target.value)}
                       placeholder="03001234567"
-                      className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="input-base"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">City *</label>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">City *</label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       required
                       value={custCity}
                       onChange={(e) => setCustCity(e.target.value)}
                       placeholder="e.g. Mianwali"
-                      className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="input-base"
                     />
                   </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Area / Colony (Optional)</label>
+                <label className="block text-xs font-bold text-[#172B35] mb-1">Neighbourhood / Area (Optional)</label>
                 <input
                   type="text"
                   value={custArea}
                   onChange={(e) => setCustArea(e.target.value)}
                   placeholder="e.g. PAF Colony or DHQ Road"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                  className="w-full text-xs px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Password *</label>
-                  <input
-                    type="password"
-                    required
-                    value={custPassword}
-                    onChange={(e) => setCustPassword(e.target.value)}
-                    placeholder="Min 8 characters"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
-                  />
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Password *</label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      required
+                      value={custPassword}
+                      onChange={(e) => setCustPassword(e.target.value)}
+                      placeholder="At least 8 characters"
+                      className="input-base"
+                    />
+                  </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Confirm Password *</label>
-                  <input
-                    type="password"
-                    required
-                    value={custPasswordConfirm}
-                    onChange={(e) => setCustPasswordConfirm(e.target.value)}
-                    placeholder="Repeat password"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
-                  />
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Confirm Password *</label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      required
+                      value={custPasswordConfirm}
+                      onChange={(e) => setCustPasswordConfirm(e.target.value)}
+                      placeholder="Repeat password"
+                      className="input-base"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <p className="text-[11px] text-slate-500 pt-1">
-                * We will send a 6-digit one-time verification code (OTP) to your email to activate your account.
+              <p className="text-[11px] text-[#718096] pt-1">
+                We'll send a 6-digit code to your email to verify your account.
               </p>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-[#159B72] hover:bg-[#087653] text-white font-bold py-2.5 rounded-xl text-xs transition shadow-md disabled:opacity-50 flex items-center justify-center space-x-2"
+                className="w-full btn-primary py-3 rounded-xl text-sm disabled:opacity-50"
               >
                 {loading ? (
-                  <span>Sending Verification Code...</span>
+                  <span>Creating Account...</span>
                 ) : (
                   <>
-                    <span>Register & Send Verification Code</span>
+                    <span>Create Account</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -493,7 +416,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
             </form>
           )}
 
-          {/* 2B. Email OTP Verification Screen */}
+          {/* 2. Email OTP Verification Screen */}
           {tab === 'otp_verify' && (
             <form onSubmit={handleVerifyOTP} className="space-y-4 py-2 text-center">
               <div className="w-12 h-12 mx-auto rounded-2xl bg-[#159B72]/10 text-[#159B72] flex items-center justify-center">
@@ -501,9 +424,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
               </div>
 
               <div className="space-y-1">
-                <h3 className="font-black text-base text-[#172B35]">Verify Your Email Address</h3>
+                <h3 className="font-extrabold text-base text-[#172B35]">Check Your Email</h3>
                 <p className="text-xs text-[#718096]">
-                  Enter the 6-digit code sent to <strong className="text-[#172B35]">{otpEmail}</strong>
+                  Enter the 6-digit code we sent to <strong className="text-[#172B35]">{otpEmail}</strong>
                 </p>
               </div>
 
@@ -516,203 +439,216 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialTa
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
                   placeholder="• • • • • •"
-                  className="w-full tracking-widest text-center text-2xl font-bold font-mono py-2.5 rounded-xl border-2 border-[#159B72] focus:ring-2 focus:ring-[#159B72]/30 outline-hidden"
+                  className="w-full tracking-widest text-center text-2xl font-bold font-mono py-2.5 rounded-xl border-2 border-[#159B72] focus:ring-2 focus:ring-[#159B72]/30 outline-none"
                 />
-                <span className="text-[10px] text-slate-400 mt-1 block">Valid for 5 minutes</span>
+                <span className="text-[11px] text-slate-400 mt-1.5 block">Code expires in 5 minutes</span>
               </div>
 
               <button
                 type="submit"
                 disabled={loading || otpCode.length < 4}
-                className="w-full py-2.5 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white font-bold text-xs shadow-md transition disabled:opacity-50"
+                className="w-full btn-primary py-3 rounded-xl text-sm disabled:opacity-50"
               >
-                {loading ? 'Verifying Code...' : 'Verify Email & Activate Account'}
+                {loading ? 'Verifying...' : 'Verify & Continue'}
               </button>
 
-              <div className="pt-2 text-xs text-[#718096] flex items-center justify-center space-x-2">
-                <span>Didn't receive the code?</span>
+              <div className="pt-2 text-xs text-[#718096] flex items-center justify-center gap-2">
+                <span>Didn't get the email?</span>
                 <button
                   type="button"
                   disabled={resendCooldown > 0 || loading}
                   onClick={handleResendOTP}
                   className="font-bold text-[#159B72] hover:underline disabled:text-slate-400"
                 >
-                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Code'}
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Send Again'}
                 </button>
               </div>
             </form>
           )}
 
-          {/* 3. Pharmacy Owner & Store Registration Tab */}
+          {/* 3. Pharmacy Owner & Store Registration */}
           {tab === 'register_pharmacy' && (
-            <form onSubmit={handlePharmacyRegister} className="space-y-3">
-              <div className="p-3 bg-sky-50 rounded-xl border border-sky-100 text-[11px] text-sky-800 space-y-1">
-                <span className="font-bold flex items-center"><Building className="w-3.5 h-3.5 mr-1" /> Pharmacy Owner Onboarding</span>
-                <p>Registers your owner credentials and submits your pharmacy licensing for Super Admin verification.</p>
+            <form onSubmit={handlePharmacyRegister} className="space-y-3.5">
+              <div className="p-3 bg-[#F0FDF8] rounded-xl border border-[#159B72]/20 text-xs text-[#087653] flex items-start gap-2.5">
+                <Building2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <p>
+                  Fill in your owner account details and pharmacy licence below. Our team reviews applications within 24 hours.
+                </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Username *</label>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Username *</label>
                   <input
                     type="text"
                     required
                     value={pharmOwnerUsername}
                     onChange={(e) => setPharmOwnerUsername(e.target.value)}
-                    placeholder="dr_tariq"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                    placeholder="e.g. dr_tariq"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Owner Name *</label>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Owner Name *</label>
                   <input
                     type="text"
                     required
                     value={pharmOwnerName}
                     onChange={(e) => setPharmOwnerName(e.target.value)}
-                    placeholder="Dr. Tariq Shaheen"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                    placeholder="e.g. Tariq Shaheen"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Email *</label>
                   <input
                     type="email"
                     required
                     value={pharmOwnerEmail}
                     onChange={(e) => setPharmOwnerEmail(e.target.value)}
                     placeholder="owner@pharmacy.com"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Password *</label>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Password *</label>
                   <input
                     type="password"
                     required
                     value={pharmOwnerPassword}
                     onChange={(e) => setPharmOwnerPassword(e.target.value)}
-                    placeholder="Min 8 characters"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                    placeholder="At least 8 characters"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Confirm Password *</label>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Confirm Password *</label>
                   <input
                     type="password"
                     required
                     value={pharmOwnerPasswordConfirm}
                     onChange={(e) => setPharmOwnerPasswordConfirm(e.target.value)}
                     placeholder="Repeat password"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100">
-                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-2">Pharmacy Store Info</span>
-                <div className="grid grid-cols-2 gap-3 mb-3">
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <span className="text-[11px] font-bold text-[#718096] uppercase tracking-wider block">
+                  Pharmacy Details
+                </span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Pharmacy Name *</label>
+                    <label className="block text-xs font-bold text-[#172B35] mb-1">Pharmacy Name *</label>
                     <input
                       type="text"
                       required
                       value={pharmName}
                       onChange={(e) => setPharmName(e.target.value)}
                       placeholder="e.g. Shaheen Chemist"
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Drug License Number *</label>
+                    <label className="block text-xs font-bold text-[#172B35] mb-1">Drug Sale Licence No. *</label>
                     <input
                       type="text"
                       required
                       value={pharmLicenseNumber}
                       onChange={(e) => setPharmLicenseNumber(e.target.value)}
                       placeholder="e.g. DL-MWI-2026-001"
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 mb-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Store Phone *</label>
+                    <label className="block text-xs font-bold text-[#172B35] mb-1">Store Phone *</label>
                     <input
                       type="tel"
                       required
                       value={pharmPhone}
                       onChange={(e) => setPharmPhone(e.target.value)}
                       placeholder="03001234567"
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">City *</label>
+                    <label className="block text-xs font-bold text-[#172B35] mb-1">City *</label>
                     <input
                       type="text"
                       required
                       value={pharmCity}
                       onChange={(e) => setPharmCity(e.target.value)}
                       placeholder="Mianwali"
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Street Address *</label>
+                    <label className="block text-xs font-bold text-[#172B35] mb-1">Street Address *</label>
                     <input
                       type="text"
                       required
                       value={pharmAddress}
                       onChange={(e) => setPharmAddress(e.target.value)}
                       placeholder="Main Hospital Road"
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 mb-3">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Opening Time</label>
+                    <label className="block text-xs font-bold text-[#172B35] mb-1">Opening Time</label>
                     <input
                       type="time"
                       value={openingTime}
                       onChange={(e) => setOpeningTime(e.target.value)}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Closing Time</label>
+                    <label className="block text-xs font-bold text-[#172B35] mb-1">Closing Time</label>
                     <input
                       type="time"
                       value={closingTime}
                       onChange={(e) => setClosingTime(e.target.value)}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
+                      className="w-full text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#159B72]"
                     />
                   </div>
                 </div>
 
-                <div className="mb-3">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Upload Drug License Document (PDF / Image)</label>
-                  <input
-                    type="file"
-                    accept=".pdf,image/*"
-                    onChange={(e) => setPharmLicenseFile(e.target.files ? e.target.files[0] : null)}
-                    className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#159B72]/10 file:text-[#087653] hover:file:bg-[#159B72]/20"
-                  />
+                <div>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">
+                    Upload Drug Licence Document (PDF or Image)
+                  </label>
+                  <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:border-[#159B72] hover:bg-[#F0FDF8] cursor-pointer transition text-xs text-[#718096]">
+                    <Upload className="w-4 h-4 text-[#159B72] shrink-0" />
+                    <span className="truncate">
+                      {pharmLicenseFile ? pharmLicenseFile.name : 'Choose a PDF or image file...'}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".pdf,image/*"
+                      onChange={(e) => setPharmLicenseFile(e.target.files ? e.target.files[0] : null)}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-[#087653] hover:bg-[#159B72] text-white font-bold py-2.5 rounded-xl text-xs transition shadow-md disabled:opacity-50"
+                className="w-full btn-primary py-3 rounded-xl text-sm disabled:opacity-50"
               >
-                {loading ? 'Submitting Application...' : 'Register Pharmacy for Verification'}
+                {loading ? 'Submitting Application...' : 'Submit Pharmacy Registration'}
               </button>
             </form>
           )}

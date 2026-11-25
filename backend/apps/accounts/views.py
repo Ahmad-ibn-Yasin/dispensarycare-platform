@@ -5,6 +5,13 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import default_token_generator
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.cache import cache
+from django.conf import settings
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.utils.encoding import force_bytes, force_str
 from django.db.models import Count, Sum, Q
 from accounts.models import UserRole, AuditLog
 from accounts.serializers import (
@@ -15,9 +22,12 @@ from accounts.serializers import (
     VerifyOTPSerializer,
     ResendOTPSerializer,
     GoogleAuthSerializer,
-    AuditLogSerializer
+    AuditLogSerializer,
+    PasswordResetRequestSerializer,
+    PasswordResetConfirmSerializer,
 )
 from accounts.otp_service import send_verification_otp, verify_customer_otp
+from accounts.email_service import send_password_reset_email
 from accounts.google_auth import verify_google_id_token, handle_google_authentication
 from pharmacies.models import Pharmacy, PharmacyStatus
 from orders.models import Order
@@ -46,10 +56,17 @@ class RegisterCustomerView(APIView):
         serializer = CustomerRegisterSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.save()
+            email_sent = getattr(user, '_email_sent', True)
+            email_msg = getattr(user, '_email_message', '')
             return Response({
-                "message": "Registration initiated. A 6-digit verification code (OTP) has been sent to your email.",
+                "message": (
+                    "Registration initiated. A 6-digit verification code has been sent to your email."
+                    if email_sent
+                    else f"Account created, but we could not send the verification email yet. {email_msg}"
+                ),
                 "email": user.email,
                 "requires_otp": True,
+                "email_sent": email_sent,
                 "user_id": user.id,
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -109,7 +126,7 @@ class ResendOTPView(APIView):
         purpose = serializer.validated_data.get('purpose', 'REGISTRATION')
 
         user = User.objects.filter(email__iexact=email).first()
-        success, msg, cooldown = send_verification_otp(email, purpose=purpose, user=user)
+        success, msg, cooldown = send_verification_otp(email, purpose=purpose, user=user, is_resend=True)
 
         if not success:
             return Response({
@@ -190,8 +207,17 @@ class RegisterPharmacyOwnerView(APIView):
             user = serializer.save()
             refresh = RefreshToken.for_user(user)
             pharmacy = user.pharmacy
+            email_sent = getattr(user, '_email_sent', True)
+            email_msg = getattr(user, '_email_message', '')
             return Response({
-                "message": "Pharmacy registered successfully. Your application is under review by the Administrator.",
+                "message": (
+                    "Pharmacy registered! Please verify your email with the 6-digit code we sent. Your pharmacy application is also under review."
+                    if email_sent
+                    else f"Pharmacy registered, but we could not send the verification email yet. {email_msg}"
+                ),
+                "email": user.email,
+                "requires_otp": True,
+                "email_sent": email_sent,
                 "user": UserProfileSerializer(user).data,
                 "pharmacy": {
                     "id": pharmacy.id,
@@ -396,3 +422,142 @@ class AuditLogListView(generics.ListAPIView):
             qs = qs.filter(action__iexact=action)
 
         return qs.select_related('user', 'pharmacy')[:100]
+
+
+PASSWORD_RESET_COOLDOWN_SECONDS = 60
+
+
+class PasswordResetRequestView(APIView):
+    """
+    Initiates password recovery via email for Customer or Pharmacy accounts.
+    - Never reveals whether an email address exists.
+    - Enforces a 60-second cooldown per email address.
+    - Explicitly blocks Super Admin accounts from public recovery.
+    - Uses Django's cryptographically secure, expiring, single-use token generator.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        clean_email = serializer.validated_data['email'].strip().lower()
+        portal = serializer.validated_data.get('portal', 'customer')
+
+        # Enforce 60-second cooldown per email
+        cooldown_key = f"pwd_reset_cd:{clean_email}"
+        if cache.get(cooldown_key):
+            return Response({
+                "detail": "Please wait 60 seconds before requesting another password reset email.",
+                "cooldown_remaining": PASSWORD_RESET_COOLDOWN_SECONDS,
+            }, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
+        cache.set(cooldown_key, True, timeout=PASSWORD_RESET_COOLDOWN_SECONDS)
+
+        generic_response = {
+            "message": "If an account with that email exists, we have sent a password reset link.",
+            "cooldown_seconds": PASSWORD_RESET_COOLDOWN_SECONDS,
+        }
+
+        user = User.objects.filter(email__iexact=clean_email, is_active=True).first()
+        if not user:
+            return Response(generic_response, status=status.HTTP_200_OK)
+
+        # Strict Super Admin protection: never allow public recovery for SUPERADMIN
+        if user.is_superadmin or user.is_superuser:
+            AuditLog.log_action(
+                action='PASSWORD_RESET_BLOCKED_ADMIN',
+                user=user,
+                target_type='User',
+                target_id=user.id,
+                details={'portal': portal}
+            )
+            return Response(generic_response, status=status.HTTP_200_OK)
+
+        # Enforce portal separation
+        if portal == 'customer' and user.role != UserRole.CUSTOMER:
+            return Response(generic_response, status=status.HTTP_200_OK)
+        if portal == 'pharmacy' and user.role not in (UserRole.PHARMACY_OWNER, UserRole.PHARMACY_EMPLOYEE):
+            return Response(generic_response, status=status.HTTP_200_OK)
+
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+        reset_url = f"{frontend_url}/reset-password?uid={uid}&token={token}"
+        expiry_minutes = max(1, int(getattr(settings, 'PASSWORD_RESET_TIMEOUT', 1800)) // 60)
+
+        sent, _msg = send_password_reset_email(
+            recipient_email=user.email,
+            reset_url=reset_url,
+            recipient_name=user.first_name or user.username,
+            expiry_minutes=expiry_minutes,
+        )
+
+        AuditLog.log_action(
+            action='PASSWORD_RESET_REQUESTED',
+            user=user,
+            target_type='User',
+            target_id=user.id,
+            details={'portal': portal, 'email_sent': sent}
+        )
+
+        return Response(generic_response, status=status.HTTP_200_OK)
+
+
+class PasswordResetConfirmView(APIView):
+    """
+    Validates uid + single-use expiring token and updates the user's password.
+    Explicitly blocks Super Admin accounts from public password reset.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        uid = serializer.validated_data['uid']
+        token = serializer.validated_data['token']
+        new_password = serializer.validated_data['new_password']
+
+        try:
+            user_id = force_str(urlsafe_base64_decode(uid))
+            user = User.objects.get(pk=user_id, is_active=True)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            return Response(
+                {"detail": "This password reset link is invalid or has expired."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if user.is_superadmin or user.is_superuser:
+            return Response(
+                {"detail": "This password reset link is invalid or has expired."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not default_token_generator.check_token(user, token):
+            return Response(
+                {"detail": "This password reset link is invalid, expired, or has already been used."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            validate_password(new_password, user)
+        except DjangoValidationError as exc:
+            return Response({"new_password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(new_password)
+        user.save()
+
+        AuditLog.log_action(
+            action='PASSWORD_RESET_COMPLETED',
+            user=user,
+            target_type='User',
+            target_id=user.id,
+            details={'role': user.role}
+        )
+
+        return Response({
+            "message": "Your password has been updated. You can now sign in with your new password."
+        }, status=status.HTTP_200_OK)

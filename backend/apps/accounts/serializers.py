@@ -277,7 +277,11 @@ class CustomerRegisterSerializer(serializers.ModelSerializer):
         user.save()
 
         # Generate and dispatch initial registration OTP
-        send_verification_otp(user.email, purpose='REGISTRATION', user=user)
+        email_sent, email_msg, _cooldown = send_verification_otp(
+            user.email, purpose='REGISTRATION', user=user, is_resend=False
+        )
+        user._email_sent = email_sent
+        user._email_message = email_msg
 
         AuditLog.log_action(
             action='CUSTOMER_REGISTERED',
@@ -373,7 +377,7 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
                 address=validated_data['address'],
                 latitude=validated_data.get('latitude'),
                 longitude=validated_data.get('longitude'),
-                is_email_verified=True,  # Pharmacy verification is handled through drug license review
+                is_email_verified=False,  # Email OTP verified separately; pharmacy approval remains PENDING until Super Admin review
             )
             user.set_password(validated_data['password'])
             user.save()
@@ -404,7 +408,37 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
                 target_id=pharmacy.id,
                 details={'license_number': pharmacy.license_number, 'city': pharmacy.city}
             )
-            return user
+
+        # Send verification OTP after transaction commits
+        email_sent, email_msg, _cooldown = send_verification_otp(
+            user.email, purpose='REGISTRATION', user=user, is_resend=False
+        )
+        user._email_sent = email_sent
+        user._email_message = email_msg
+        return user
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Payload to request a password reset email."""
+    email = serializers.EmailField(required=True)
+    portal = serializers.ChoiceField(
+        choices=['customer', 'pharmacy'],
+        required=False,
+        default='customer'
+    )
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """Payload to confirm password reset with uid, token, and new password."""
+    uid = serializers.CharField(required=True)
+    token = serializers.CharField(required=True)
+    new_password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
+    new_password_confirm = serializers.CharField(write_only=True, required=True)
+
+    def validate(self, attrs):
+        if attrs['new_password'] != attrs['new_password_confirm']:
+            raise serializers.ValidationError({"new_password_confirm": "Passwords do not match."})
+        return attrs
 
 
 class AuditLogSerializer(serializers.ModelSerializer):

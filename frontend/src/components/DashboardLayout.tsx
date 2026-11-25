@@ -8,7 +8,6 @@ import {
   Pill, 
   LogOut, 
   Home, 
-  ExternalLink, 
   Menu, 
   X,
   ChevronRight,
@@ -19,6 +18,7 @@ import {
   BarChart3
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { BrandLogo } from './Navbar';
 import { SuperAdminPortal } from './SuperAdminPortal';
 import { PharmacyOwnerPortal } from './PharmacyOwnerPortal';
 import { EmployeePortal } from './EmployeePortal';
@@ -99,14 +99,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
       <aside className="hidden md:flex flex-col w-64 bg-white border-r border-slate-200 fixed inset-y-0 z-30">
         
         {/* Brand Header */}
-        <div className="h-20 flex items-center px-6 border-b border-slate-100 space-x-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#087653] to-[#159B72] flex items-center justify-center text-white font-bold shadow-xs">
-            <Pill className="w-5 h-5 -rotate-45" />
-          </div>
-          <div>
-            <span className="font-black text-lg text-[#172B35] tracking-tight">Dispensary<span className="text-[#159B72]">Care</span></span>
-            <div className="text-[10px] font-bold text-[#159B72] uppercase tracking-wider">{role?.replace('_', ' ')}</div>
-          </div>
+        <div className="h-20 flex items-center px-5 border-b border-slate-100">
+          <BrandLogo size="sm" onClick={onNavigateHome} />
         </div>
 
         {/* Navigation Menus Customized per Role */}
@@ -509,18 +503,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
               className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[#718096] hover:bg-slate-50 hover:text-[#172B35] transition"
             >
               <Home className="w-4 h-4" />
-              <span>View Public Homepage</span>
+              <span>Back to Website</span>
             </button>
-
-            <a
-              href="/api/docs/"
-              target="_blank"
-              rel="noreferrer"
-              className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[#718096] hover:bg-slate-50 hover:text-[#172B35] transition"
-            >
-              <ExternalLink className="w-4 h-4" />
-              <span>OpenAPI Swagger UI</span>
-            </a>
           </div>
 
         </div>
@@ -551,7 +535,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
           />
           <div className="relative flex flex-col w-72 max-w-[80%] bg-white shadow-xl z-10">
             <div className="h-16 flex items-center justify-between px-5 border-b border-slate-100">
-              <span className="font-bold text-sm text-[#172B35]">DispensaryCare</span>
+              <BrandLogo size="sm" onClick={() => { onNavigateHome(); setMobileSidebarOpen(false); }} />
               <button onClick={() => setMobileSidebarOpen(false)} className="p-1.5 text-slate-400">
                 <X className="w-5 h-5" />
               </button>
