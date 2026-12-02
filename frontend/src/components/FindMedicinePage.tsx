@@ -1,16 +1,16 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Search, MapPin, ChevronDown, Pill, Check, X,
   ArrowRight, Package, Building2, Phone,
-  ShoppingCart
+  ShoppingCart, AlertCircle
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { useCart } from '../context/CartContext';
 
 interface FindMedicinePageProps {
+  initialQuery?: string;
   onOpenCustomerLogin: () => void;
   onOpenCart?: () => void;
-  onNavigate: (view: string) => void;
 }
 
 interface PublicCategory {
@@ -76,20 +76,36 @@ const StatusBadge: React.FC<{ status: PublicMedicine['availability_status'] }> =
 };
 
 export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
+  initialQuery = '',
   onOpenCustomerLogin,
   onOpenCart,
 }) => {
   const { addToCart, totalItems } = useCart();
 
-  const [query, setQuery] = useState('');
+  const resolvedInitialQuery = useMemo(() => {
+    if (initialQuery) return initialQuery;
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('search') || '';
+    }
+    return '';
+  }, [initialQuery]);
+
+  const [query, setQuery] = useState(resolvedInitialQuery);
+  const queryRef = useRef(resolvedInitialQuery);
   const [city, setCity] = useState('ALL');
   const [categoryId, setCategoryId] = useState('ALL');
   const [categories, setCategories] = useState<PublicCategory[]>([]);
   const [medicines, setMedicines] = useState<PublicMedicine[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [addedNotice, setAddedNotice] = useState<string | null>(null);
   const [selectedMed, setSelectedMed] = useState<PublicMedicine | null>(null);
+
+  const handleQueryChange = (val: string) => {
+    setQuery(val);
+    queryRef.current = val;
+  };
 
   // Fetch categories once
   useEffect(() => {
@@ -99,32 +115,35 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
     }).catch(() => {});
   }, []);
 
-  // Auto-search when category changes
-  useEffect(() => {
-    fetchMedicines();
-  }, [categoryId, city]);
-
-  const fetchMedicines = useCallback(async () => {
+  const fetchMedicines = useCallback(async (overrideQuery?: string) => {
+    const activeQuery = (overrideQuery !== undefined ? overrideQuery : queryRef.current).trim();
     setLoading(true);
+    setError(null);
     setHasSearched(true);
     try {
       const params = new URLSearchParams();
-      if (query.trim()) params.append('search', query.trim());
+      if (activeQuery) params.append('search', activeQuery);
       if (city !== 'ALL') params.append('city', city);
       if (categoryId !== 'ALL') params.append('category', categoryId);
       const res = await apiClient.get(`/inventory/public-medicines/?${params.toString()}`);
       const data = res.data.results || res.data;
       if (Array.isArray(data)) setMedicines(data);
     } catch {
+      setError('We could not load medicines right now. Please check your connection and try again.');
       setMedicines([]);
     } finally {
       setLoading(false);
     }
-  }, [query, city, categoryId]);
+  }, [city, categoryId]);
+
+  // Execute search on mount (with initialQuery) and whenever city or category changes
+  useEffect(() => {
+    fetchMedicines();
+  }, [fetchMedicines]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchMedicines();
+    fetchMedicines(query);
   };
 
   const handleAddToCart = (med: PublicMedicine) => {
@@ -205,7 +224,7 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
                 <input
                   type="text"
                   value={query}
-                  onChange={e => setQuery(e.target.value)}
+                  onChange={e => handleQueryChange(e.target.value)}
                   placeholder="Search by name, brand or ingredient (e.g. Panadol, Paracetamol)"
                   className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-[#172B35] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#159B72] focus:bg-white transition"
                 />
@@ -240,7 +259,7 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
                 <button
                   key={med}
                   type="button"
-                  onClick={() => { setQuery(med); fetchMedicines(); }}
+                  onClick={() => { handleQueryChange(med); fetchMedicines(med); }}
                   className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#159B72] hover:text-[#087653] text-xs font-semibold text-[#718096] transition"
                 >
                   {med}
@@ -302,8 +321,18 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
 
       {/* Results */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-
-        {loading ? (
+        
+        {error && !loading ? (
+          /* Error state */
+          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center max-w-md mx-auto my-8 space-y-3">
+            <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
+            <h3 className="text-sm font-bold text-rose-900">Something went wrong</h3>
+            <p className="text-xs text-rose-700">{error}</p>
+            <button onClick={() => fetchMedicines()} className="btn-secondary text-xs">
+              Try Again
+            </button>
+          </div>
+        ) : loading ? (
           /* Skeleton loading */
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -325,7 +354,7 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
               We couldn't find "{query || 'any medicines'}" right now. Try a different name, city, or category.
             </p>
             <button
-              onClick={() => { setQuery(''); setCategoryId('ALL'); setCity('ALL'); }}
+              onClick={() => { handleQueryChange(''); setCategoryId('ALL'); setCity('ALL'); fetchMedicines(''); }}
               className="btn-secondary text-sm"
             >
               Clear filters

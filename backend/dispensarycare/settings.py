@@ -320,12 +320,12 @@ CORS_ALLOW_CREDENTIALS = True
 # EMAIL CONFIGURATION
 # ============================================================
 
-EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
-EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
-EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() == 'true'
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
-EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
-EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', 15))
+EMAIL_HOST = (os.getenv('EMAIL_HOST') or '').strip() or 'smtp.gmail.com'
+EMAIL_PORT = int((os.getenv('EMAIL_PORT') or '').strip() or 587)
+EMAIL_USE_TLS = ((os.getenv('EMAIL_USE_TLS') or 'True').strip().lower() == 'true')
+EMAIL_HOST_USER = (os.getenv('EMAIL_HOST_USER') or '').strip()
+EMAIL_HOST_PASSWORD = (os.getenv('EMAIL_HOST_PASSWORD') or '').strip()
+EMAIL_TIMEOUT = int((os.getenv('EMAIL_TIMEOUT') or '').strip() or 15)
 
 # Auto-select SMTP backend when credentials are configured, unless EMAIL_BACKEND is explicitly set
 _default_email_backend = (
@@ -333,15 +333,23 @@ _default_email_backend = (
     if (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
     else 'django.core.mail.backends.console.EmailBackend'
 )
-EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', _default_email_backend)
+EMAIL_BACKEND = (os.getenv('EMAIL_BACKEND') or '').strip() or _default_email_backend
 
-DEFAULT_FROM_EMAIL = os.getenv(
-    'DEFAULT_FROM_EMAIL',
-    f'DispensaryCare <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'DispensaryCare <noreply@dispensarycare.pk>'
+DEFAULT_FROM_EMAIL = (os.getenv('DEFAULT_FROM_EMAIL') or '').strip() or (
+    f'DispensaryCare <{EMAIL_HOST_USER}>'
+    if EMAIL_HOST_USER
+    else 'DispensaryCare <dispensarycare@gmail.com>'
 )
 
-FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
-PASSWORD_RESET_TIMEOUT = int(os.getenv('PASSWORD_RESET_TIMEOUT', 1800))  # 30 minutes
+_vercel_prod_url = (os.getenv('VERCEL_PROJECT_PRODUCTION_URL') or '').strip()
+_vercel_url = (os.getenv('VERCEL_URL') or '').strip()
+_default_frontend_url = (
+    f"https://{_vercel_prod_url}"
+    if _vercel_prod_url
+    else (f"https://{_vercel_url}" if _vercel_url else 'http://localhost:5173')
+)
+FRONTEND_URL = ((os.getenv('FRONTEND_URL') or '').strip() or _default_frontend_url).rstrip('/')
+PASSWORD_RESET_TIMEOUT = int((os.getenv('PASSWORD_RESET_TIMEOUT') or '').strip() or 1800)  # 30 minutes
 
 
 # ============================================================

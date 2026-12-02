@@ -105,6 +105,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
 
         {/* Navigation Menus Customized per Role */}
         <div className="flex-1 py-6 px-4 space-y-1 overflow-y-auto text-xs font-semibold">
+          {(() => {
+            const navContent = (
+              <>
           
           {/* SUPER ADMIN NAVIGATION */}
           {isSuperAdmin && (
@@ -506,6 +509,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
               <span>Back to Website</span>
             </button>
           </div>
+              </>
+            );
+            return navContent;
+          })()}
 
         </div>
 
@@ -540,16 +547,44 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-4 space-y-2 text-xs font-semibold">
-              <button onClick={() => handleMenuSelect('overview')} className="w-full text-left p-2 rounded-lg bg-slate-100">
-                Dashboard Overview
-              </button>
-              <button onClick={() => { onNavigateHome(); setMobileSidebarOpen(false); }} className="w-full text-left p-2 rounded-lg">
-                Public Website
-              </button>
-              <button onClick={logout} className="w-full text-left p-2 rounded-lg text-rose-600">
-                Sign Out
-              </button>
+            <div className="flex-1 p-4 space-y-1.5 text-xs font-semibold overflow-y-auto">
+              {isSuperAdmin && (
+                <>
+                  <button onClick={() => handleMenuSelect('overview')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'overview' ? 'bg-[#172B35] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Platform Overview</button>
+                  <button onClick={() => handleMenuSelect('applications')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'applications' ? 'bg-[#172B35] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>License Applications</button>
+                  <button onClick={() => handleMenuSelect('pharmacies')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'pharmacies' ? 'bg-[#172B35] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Registered Pharmacies</button>
+                  <button onClick={() => handleMenuSelect('customers')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'customers' ? 'bg-[#172B35] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Customers Directory</button>
+                  <button onClick={() => handleMenuSelect('subscriptions')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'subscriptions' ? 'bg-[#172B35] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>SaaS Subscriptions</button>
+                  <button onClick={() => handleMenuSelect('reports')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'reports' ? 'bg-[#172B35] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Platform Reports</button>
+                </>
+              )}
+              {isOwner && (
+                <>
+                  <button onClick={() => handleMenuSelect('overview')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Pharmacy Overview</button>
+                  <button onClick={() => handleMenuSelect('pos')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'pos' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Counter POS Terminal</button>
+                  <button onClick={() => handleMenuSelect('inventory')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'inventory' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Medicine Inventory</button>
+                  <button onClick={() => handleMenuSelect('batches')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'batches' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>FEFO Batches & Expiry</button>
+                  <button onClick={() => handleMenuSelect('online_orders')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'online_orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Marketplace Orders</button>
+                  <button onClick={() => handleMenuSelect('staff')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'staff' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Staff & RBAC Roles</button>
+                  <button onClick={() => handleMenuSelect('profile')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'profile' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Store & License Profile</button>
+                  <button onClick={() => handleMenuSelect('reports')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'reports' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>P&L Financial Reports</button>
+                </>
+              )}
+              {isEmployee && (
+                <>
+                  {user?.permissions?.can_process_sales && <button onClick={() => handleMenuSelect('pos')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'pos' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Counter POS</button>}
+                  {user?.permissions?.can_manage_inventory && <button onClick={() => handleMenuSelect('inventory')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'inventory' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Inventory</button>}
+                  {user?.permissions?.can_manage_orders && <button onClick={() => handleMenuSelect('orders')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Orders</button>}
+                  <button onClick={() => handleMenuSelect('shift_overview')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'shift_overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Role & Shift Info</button>
+                </>
+              )}
+              {isCustomer && (
+                <button onClick={() => handleMenuSelect('overview')} className="w-full text-left px-3 py-2.5 rounded-xl bg-[#159B72] text-white font-bold">Medicine Marketplace</button>
+              )}
+              <div className="pt-3 mt-3 border-t border-slate-100 space-y-1">
+                <button onClick={() => { onNavigateHome(); setMobileSidebarOpen(false); }} className="w-full text-left px-3 py-2.5 rounded-xl text-[#718096] hover:bg-slate-50">Back to Website</button>
+                <button onClick={logout} className="w-full text-left px-3 py-2.5 rounded-xl text-rose-600 hover:bg-rose-50">Sign Out</button>
+              </div>
             </div>
           </div>
         </div>

@@ -35,8 +35,19 @@ const AppContent: React.FC = () => {
       if (window.location.search.includes('view=dashboard')) {
         return 'dashboard';
       }
+      if (window.location.search.includes('view=medicines') || window.location.search.includes('search=')) {
+        return 'medicines';
+      }
     }
     return 'home';
+  });
+
+  // Medicine search query passed from Homepage -> Find Medicine
+  const [medicineSearchQuery, setMedicineSearchQuery] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('search') || '';
+    }
+    return '';
   });
 
   // Extract uid & token for password reset route
@@ -85,13 +96,33 @@ const AppContent: React.FC = () => {
     setIsAuthModalOpen(true);
   };
 
+  const handleSearchMedicine = (query: string) => {
+    const clean = query.trim();
+    setMedicineSearchQuery(clean);
+    if (typeof window !== 'undefined') {
+      const nextUrl = clean
+        ? `/?view=medicines&search=${encodeURIComponent(clean)}`
+        : '/?view=medicines';
+      window.history.pushState(null, '', nextUrl);
+    }
+    setCurrentView('medicines');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleNavigate = (view: string) => {
     if (view === 'register') {
       handleOpenRegistration('register_customer');
       return;
     }
-    if (typeof window !== 'undefined' && (window.location.pathname === '/admin-login' || window.location.pathname === '/reset-password') && view !== 'admin_login' && view !== 'reset_password') {
-      window.history.pushState(null, '', '/');
+    if (typeof window !== 'undefined' && view !== 'admin_login' && view !== 'reset_password') {
+      if (view === 'medicines') {
+        const nextUrl = medicineSearchQuery
+          ? `/?view=medicines&search=${encodeURIComponent(medicineSearchQuery)}`
+          : '/?view=medicines';
+        window.history.pushState(null, '', nextUrl);
+      } else if (window.location.pathname !== '/' || window.location.search) {
+        window.history.pushState(null, '', '/');
+      }
     }
     if (view === 'dashboard') {
       if (!isAuthenticated) {
@@ -170,9 +201,9 @@ const AppContent: React.FC = () => {
       case 'marketplace':
         return (
           <FindMedicinePage
+            initialQuery={medicineSearchQuery}
             onOpenCustomerLogin={() => handleNavigate('customer_login')}
             onOpenCart={() => setIsCartOpen(true)}
-            onNavigate={handleNavigate}
           />
         );
       case 'pharmacies':
@@ -208,6 +239,7 @@ const AppContent: React.FC = () => {
             onOpenCustomerLogin={() => handleNavigate('customer_login')}
             onOpenPharmacyLogin={() => handleNavigate('pharmacy_login')}
             onNavigate={handleNavigate}
+            onSearchMedicine={handleSearchMedicine}
             onNavigateDashboard={() => handleNavigate('dashboard')}
             onOpenCart={() => setIsCartOpen(true)}
           />

@@ -484,10 +484,12 @@ class PasswordResetRequestView(APIView):
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
         frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+        if 'localhost' in frontend_url and request.get_host() and 'localhost' not in request.get_host() and '127.0.0.1' not in request.get_host():
+            frontend_url = f"{request.scheme}://{request.get_host()}".rstrip('/')
         reset_url = f"{frontend_url}/reset-password?uid={uid}&token={token}"
         expiry_minutes = max(1, int(getattr(settings, 'PASSWORD_RESET_TIMEOUT', 1800)) // 60)
 
-        sent, _msg = send_password_reset_email(
+        sent, err_msg = send_password_reset_email(
             recipient_email=user.email,
             reset_url=reset_url,
             recipient_name=user.first_name or user.username,
@@ -501,6 +503,11 @@ class PasswordResetRequestView(APIView):
             target_id=user.id,
             details={'portal': portal, 'email_sent': sent}
         )
+
+        if not sent:
+            return Response({
+                "detail": err_msg or "Unable to send password reset email right now. Please try again shortly."
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         return Response(generic_response, status=status.HTTP_200_OK)
 

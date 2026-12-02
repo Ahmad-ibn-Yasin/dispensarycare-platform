@@ -11,6 +11,7 @@ interface PublicHomeProps {
   onOpenCustomerLogin: () => void;
   onOpenPharmacyLogin: () => void;
   onNavigate: (view: string) => void;
+  onSearchMedicine?: (query: string) => void;
   onNavigateDashboard?: () => void;
   onOpenCart?: () => void;
 }
@@ -20,13 +21,18 @@ interface PublicHomeProps {
 // ============================================================
 const HeroSection: React.FC<{
   onNavigate: (v: string) => void;
+  onSearchMedicine?: (query: string) => void;
   onOpenCustomerLogin: () => void;
-}> = ({ onNavigate, onOpenCustomerLogin }) => {
+}> = ({ onNavigate, onSearchMedicine, onOpenCustomerLogin }) => {
   const [quickSearch, setQuickSearch] = useState('');
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    onNavigate('medicines');
+    if (onSearchMedicine) {
+      onSearchMedicine(quickSearch.trim());
+    } else {
+      onNavigate('medicines');
+    }
   };
 
   return (
@@ -56,7 +62,7 @@ const HeroSection: React.FC<{
             </p>
 
             {/* Quick search bar */}
-            <form onSubmit={handleQuickSearch} className="flex items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200/80 shadow-soft max-w-lg mb-6">
+            <form onSubmit={handleQuickSearch} className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200/80 shadow-soft max-w-lg mb-6">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -69,7 +75,7 @@ const HeroSection: React.FC<{
               </div>
               <button
                 type="submit"
-                className="btn-primary py-3 px-5 rounded-xl whitespace-nowrap text-sm"
+                className="btn-primary py-3 px-5 rounded-xl whitespace-nowrap text-sm w-full sm:w-auto"
               >
                 Search
               </button>
@@ -504,7 +510,11 @@ const Footer: React.FC<{ onNavigate: (v: string) => void }> = ({ onNavigate }) =
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">Contact</h4>
           <ul className="space-y-2 text-sm text-slate-300">
             <li>Mianwali, Punjab, Pakistan</li>
-            <li className="hover:text-[#159B72] transition">support@dispensarycare.pk</li>
+            <li>
+              <a href="mailto:dispensarycare@gmail.com" className="hover:text-[#159B72] transition">
+                dispensarycare@gmail.com
+              </a>
+            </li>
           </ul>
         </div>
       </div>
@@ -529,10 +539,11 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
   onOpenCustomerLogin,
   onOpenPharmacyLogin,
   onNavigate,
+  onSearchMedicine,
 }) => {
   return (
     <div className="bg-[#F7FAF9]">
-      <HeroSection onNavigate={onNavigate} onOpenCustomerLogin={onOpenCustomerLogin} />
+      <HeroSection onNavigate={onNavigate} onSearchMedicine={onSearchMedicine} onOpenCustomerLogin={onOpenCustomerLogin} />
       <StatsBar />
       <CategoriesStrip onNavigate={onNavigate} />
       <HowItWorksMini onNavigate={onNavigate} />

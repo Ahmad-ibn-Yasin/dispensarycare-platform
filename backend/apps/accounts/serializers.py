@@ -227,8 +227,13 @@ class CustomerRegisterSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value):
         clean_email = value.strip().lower()
-        if User.objects.filter(email__iexact=clean_email).exists():
-            raise serializers.ValidationError("An account with this email address already exists. Please log in.")
+        existing = User.objects.filter(email__iexact=clean_email).first()
+        if existing:
+            if existing.is_email_verified or existing.role != UserRole.CUSTOMER:
+                raise serializers.ValidationError("An account with this email address already exists. Please sign in.")
+            self._existing_unverified_user = existing
+        else:
+            self._existing_unverified_user = None
         return clean_email
 
     def validate_phone_number(self, value):
@@ -253,32 +258,44 @@ class CustomerRegisterSerializer(serializers.ModelSerializer):
         first_name = name_parts[0]
         last_name = name_parts[1] if len(name_parts) > 1 else ''
 
-        # Generate a unique username derived from email prefix
-        base_username = email.split('@')[0]
-        username = base_username
-        counter = 1
-        while User.objects.filter(username=username).exists():
-            username = f"{base_username}_{counter}"
-            counter += 1
+        existing_unverified = getattr(self, '_existing_unverified_user', None)
+        if existing_unverified:
+            user = existing_unverified
+            user.first_name = first_name
+            user.last_name = last_name
+            user.phone_number = validated_data['phone_number']
+            user.city = validated_data['city']
+            user.area = validated_data.get('area', '')
+            user.is_active = True
+            user.set_password(password)
+            user.save()
+        else:
+            # Generate a unique username derived from email prefix
+            base_username = email.split('@')[0]
+            username = base_username
+            counter = 1
+            while User.objects.filter(username=username).exists():
+                username = f"{base_username}_{counter}"
+                counter += 1
 
-        user = User(
-            username=username,
-            email=email,
-            first_name=first_name,
-            last_name=last_name,
-            phone_number=validated_data['phone_number'],
-            city=validated_data['city'],
-            area=validated_data.get('area', ''),
-            role=UserRole.CUSTOMER,
-            is_email_verified=False,
-            is_active=True
-        )
-        user.set_password(password)
-        user.save()
+            user = User(
+                username=username,
+                email=email,
+                first_name=first_name,
+                last_name=last_name,
+                phone_number=validated_data['phone_number'],
+                city=validated_data['city'],
+                area=validated_data.get('area', ''),
+                role=UserRole.CUSTOMER,
+                is_email_verified=False,
+                is_active=True
+            )
+            user.set_password(password)
+            user.save()
 
         # Generate and dispatch initial registration OTP
         email_sent, email_msg, _cooldown = send_verification_otp(
-            user.email, purpose='REGISTRATION', user=user, is_resend=False
+            user.email, purpose='REGISTRATION', user=user, is_resend=bool(existing_unverified)
         )
         user._email_sent = email_sent
         user._email_message = email_msg

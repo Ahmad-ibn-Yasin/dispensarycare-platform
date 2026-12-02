@@ -108,8 +108,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (res.data.requires_otp) {
         setOtpEmail(res.data.email || custEmail.trim().toLowerCase());
         setTab('otp_verify');
-        setResendCooldown(60);
-        setSuccessMsg('We sent a 6-digit verification code to your email. Enter it below to finish creating your account.');
+        if (res.data.email_sent === false) {
+          setResendCooldown(0);
+          setError(res.data.message || 'Account created, but we could not send the verification email. Please click Send Again.');
+        } else {
+          setResendCooldown(60);
+          setSuccessMsg('Verification code sent to your email! Please enter it below to activate your account.');
+        }
       } else if (res.data.tokens) {
         login(
           { access: res.data.tokens.access, refresh: res.data.tokens.refresh },
@@ -209,11 +214,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (res.data.requires_otp) {
         setOtpEmail(res.data.email || pharmOwnerEmail.trim().toLowerCase());
         setTab('otp_verify');
-        setResendCooldown(60);
-        setSuccessMsg(
-          res.data.message ||
-            'Pharmacy registered! Please enter the 6-digit verification code sent to your email. Your pharmacy application remains pending admin review.'
-        );
+        if (res.data.email_sent === false) {
+          setResendCooldown(0);
+          setError(res.data.message || 'Pharmacy registered, but we could not send the verification email. Please click Send Again.');
+        } else {
+          setResendCooldown(60);
+          setSuccessMsg(
+            res.data.message ||
+              'Pharmacy registered! Please enter the 6-digit verification code sent to your email. Your pharmacy application remains pending admin review.'
+          );
+        }
       } else {
         login(
           { access: res.data.tokens.access, refresh: res.data.tokens.refresh },

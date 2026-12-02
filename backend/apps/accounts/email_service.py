@@ -33,7 +33,7 @@ def _build_branded_html(
     <tr>
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#ffffff;border-radius:20px;border:1px solid #E2E8F0;overflow:hidden;box-shadow:0 8px 24px rgba(23,43,53,0.06);">
-
+          
           <!-- Header with DispensaryCare Logo -->
           <tr>
             <td style="background:linear-gradient(135deg,#F0FDF8 0%,#E6F7F1 100%);padding:28px 32px;text-align:center;border-bottom:1px solid #E2E8F0;">
@@ -88,7 +88,7 @@ def _build_branded_html(
                 DispensaryCare — Your Local Pharmacy Network
               </div>
               <div style="font-size:11px;color:#64748B;margin-top:4px;">
-                Need help? Contact support@dispensarycare.pk
+                Need help? Contact dispensarycare@gmail.com
               </div>
             </td>
           </tr>
@@ -111,7 +111,7 @@ def send_branded_email(
     Sends a multipart (plain text + HTML) email using the configured Django email backend.
     Never logs sensitive tokens or OTPs.
     """
-    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'DispensaryCare <noreply@dispensarycare.pk>')
+    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'DispensaryCare <dispensarycare@gmail.com>')
     try:
         msg = EmailMultiAlternatives(
             subject=subject,

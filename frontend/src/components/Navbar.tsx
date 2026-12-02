@@ -23,9 +23,9 @@ interface NavbarProps {
 // DispensaryCare brand logo component
 export const BrandLogo: React.FC<{ onClick?: () => void; size?: 'sm' | 'md' | 'lg'; dark?: boolean }> = ({ onClick, size = 'md', dark = false }) => {
   const sizes = {
-    sm: { box: 'w-10 h-10 rounded-xl p-1', title: 'text-base', sub: 'text-[10px]' },
-    md: { box: 'w-12 h-12 rounded-2xl p-1', title: 'text-xl', sub: 'text-[11px]' },
-    lg: { box: 'w-20 h-20 rounded-3xl p-2', title: 'text-2xl', sub: 'text-xs' },
+    sm: { box: 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl p-1', title: 'text-sm sm:text-base', sub: 'text-[10px]' },
+    md: { box: 'w-10 h-10 sm:w-12 sm:h-12 rounded-2xl p-1', title: 'text-lg sm:text-xl', sub: 'text-[11px]' },
+    lg: { box: 'w-16 h-16 sm:w-20 sm:h-20 rounded-3xl p-2', title: 'text-xl sm:text-2xl', sub: 'text-xs' },
   }[size];
 
   return (
@@ -193,11 +193,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {/* Pharmacy Portal — Owners & Employees */}
                 <button
                   onClick={onOpenPharmacyLogin}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-[#087653] to-[#159B72] hover:from-[#065e40] hover:to-[#087653] text-white shadow-brand transition-all duration-150 whitespace-nowrap"
+                  className="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-[#087653] to-[#159B72] hover:from-[#065e40] hover:to-[#087653] text-white shadow-brand transition-all duration-150 whitespace-nowrap"
                   title="Sign in for Pharmacy Owners & Staff"
                 >
-                  <Building2 className="w-3.5 h-3.5" />
-                  <span>Pharmacy Portal</span>
+                  <Building2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Pharmacy Portal</span>
+                  <span className="sm:hidden">Pharmacy</span>
                 </button>
               </div>
             )}
