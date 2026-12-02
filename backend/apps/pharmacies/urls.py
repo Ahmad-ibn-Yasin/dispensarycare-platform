@@ -5,6 +5,8 @@ from pharmacies.views import (
     PharmacyVerificationView,
     PharmacyEmployeeListCreateView,
     PharmacyEmployeeDetailView,
+    PharmacyEmployeeStatusView,
+    PharmacyEmployeeResetPasswordView,
     PharmacyRoleListCreateView,
     PharmacyRoleDetailView,
     PublicPharmacyListView,
@@ -23,6 +25,8 @@ urlpatterns = [
     # Employee Management & RBAC Subaccounts
     path('employees/', PharmacyEmployeeListCreateView.as_view(), name='employee_list_create'),
     path('employees/<int:pk>/', PharmacyEmployeeDetailView.as_view(), name='employee_detail'),
+    path('employees/<int:pk>/status/', PharmacyEmployeeStatusView.as_view(), name='employee_status'),
+    path('employees/<int:pk>/reset-password/', PharmacyEmployeeResetPasswordView.as_view(), name='employee_reset_password'),
 
     # Custom Role & Permission Matrix
     path('roles/', PharmacyRoleListCreateView.as_view(), name='role_list_create'),

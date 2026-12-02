@@ -39,7 +39,7 @@ class AuthenticationAndSecurityTests(TestCase):
         response = self.client.get(reverse('health-check'))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['status'], 'online')
-        self.assertEqual(response.data['database'], 'connected')
+        self.assertEqual(response.data['database'], 'ok')
 
     def test_customer_registration_and_otp_verification_flow(self):
         """Verify customer registration generates OTP and subsequent verification produces JWT."""
@@ -320,3 +320,184 @@ class EmailAndPasswordRecoveryTests(TestCase):
                 "password": "BrandNewPassword456!"
             })
             self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+
+
+class StaffLifecycleAndUniquenessTests(TestCase):
+    """Tests for staff email login, onboarding email, password permissions, status lifecycle, owner lifecycle, and global uniqueness."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.owner = User.objects.create_user(
+            username='owner_staff_test',
+            email='owner_staff_test@example.com',
+            password='OwnerPassword123!',
+            phone_number='+923008881111',
+            role=UserRole.PHARMACY_OWNER,
+            is_email_verified=True,
+        )
+        self.pharmacy = Pharmacy.objects.create(
+            owner=self.owner,
+            name='Al-Shifa Pharmacy',
+            license_number='DL-STAFF-001',
+            phone_number='+923008881111',
+            email='owner_staff_test@example.com',
+            address='Main Road',
+            city='Mianwali',
+            verification_status=PharmacyStatus.APPROVED,
+            is_active=True,
+        )
+
+    def test_staff_creation_onboarding_email_and_email_login(self):
+        from django.core import mail
+        from django.test import override_settings
+
+        self.client.force_authenticate(user=self.owner)
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'):
+            mail.outbox.clear()
+            # Create staff WITHOUT providing username (email-only identifier)
+            res = self.client.post('/api/pharmacies/employees/', {
+                "email": "Cashier.New@Example.com",
+                "password": "TempStaffPass123!",
+                "first_name": "Bilal",
+                "phone_number": "0300-7771234",
+                "role_name": "Counter Cashier",
+                "can_process_sales": True,
+                "can_manage_inventory": False,
+                "can_change_password": True,
+            })
+            self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(res.data['email'], 'cashier.new@example.com')
+            self.assertEqual(res.data['temporary_password'], 'TempStaffPass123!')
+            self.assertTrue(res.data['onboarding_email_sent'])
+            self.assertEqual(len(mail.outbox), 1)
+            self.assertIn('Al-Shifa Pharmacy', mail.outbox[0].body)
+
+        # Staff logs in using EMAIL + password
+        self.client.force_authenticate(user=None)
+        login_res = self.client.post(reverse('accounts:login'), {
+            "username": "cashier.new@example.com",
+            "password": "TempStaffPass123!",
+        })
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(login_res.data['user']['role'], UserRole.PHARMACY_EMPLOYEE)
+        self.assertEqual(login_res.data['user']['pharmacy']['name'], 'Al-Shifa Pharmacy')
+
+    def test_staff_password_permissions_and_status_lifecycle(self):
+        from django.core import mail
+        from django.test import override_settings
+
+        self.client.force_authenticate(user=self.owner)
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'):
+            res_locked = self.client.post('/api/pharmacies/employees/', {
+                "email": "locked.staff@example.com",
+                "password": "LockedPass123!",
+                "first_name": "Imran",
+                "role_name": "Order Dispatcher",
+                "can_change_password": False,
+            })
+            self.assertEqual(res_locked.status_code, status.HTTP_201_CREATED)
+            emp_id = res_locked.data['id']
+
+        # Locked staff logs in with email
+        self.client.force_authenticate(user=None)
+        login_res = self.client.post(reverse('accounts:login'), {
+            "username": "locked.staff@example.com",
+            "password": "LockedPass123!",
+        })
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+
+        # Locked staff CANNOT change password via API
+        staff_user = User.objects.get(email='locked.staff@example.com')
+        self.client.force_authenticate(user=staff_user)
+        chg_res = self.client.post(reverse('accounts:change_password'), {
+            "current_password": "LockedPass123!",
+            "new_password": "NewAttemptPass123!",
+            "new_password_confirm": "NewAttemptPass123!",
+        })
+        self.assertEqual(chg_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Owner deactivates staff -> login blocked
+        self.client.force_authenticate(user=self.owner)
+        deact_res = self.client.post(f'/api/pharmacies/employees/{emp_id}/status/', {"action": "DEACTIVATE"})
+        self.assertEqual(deact_res.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(user=None)
+        blocked_login = self.client.post(reverse('accounts:login'), {
+            "username": "locked.staff@example.com",
+            "password": "LockedPass123!",
+        })
+        self.assertEqual(blocked_login.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Owner reactivates staff -> login works again
+        self.client.force_authenticate(user=self.owner)
+        react_res = self.client.post(f'/api/pharmacies/employees/{emp_id}/status/', {"action": "REACTIVATE"})
+        self.assertEqual(react_res.status_code, status.HTTP_200_OK)
+
+        # Owner resets staff password -> new temporary password works
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'):
+            rst_res = self.client.post(f'/api/pharmacies/employees/{emp_id}/reset-password/')
+            self.assertEqual(rst_res.status_code, status.HTTP_200_OK)
+            new_temp = rst_res.data['temporary_password']
+
+        self.client.force_authenticate(user=None)
+        login_new = self.client.post(reverse('accounts:login'), {
+            "username": "locked.staff@example.com",
+            "password": new_temp,
+        })
+        self.assertEqual(login_new.status_code, status.HTTP_200_OK)
+
+        # Owner deletes/archives staff -> login blocked permanently
+        self.client.force_authenticate(user=self.owner)
+        del_res = self.client.post(f'/api/pharmacies/employees/{emp_id}/status/', {"action": "DELETE", "confirm": True})
+        self.assertEqual(del_res.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(user=None)
+        login_deleted = self.client.post(reverse('accounts:login'), {
+            "username": "locked.staff@example.com",
+            "password": new_temp,
+        })
+        self.assertEqual(login_deleted.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_global_uniqueness_across_roles_and_owner_lifecycle(self):
+        # Duplicate phone across customer & owner rejected (even with formatting differences)
+        dup_cust = self.client.post(reverse('accounts:register_customer'), {
+            "full_name": "Test Customer",
+            "email": "unique_cust@example.com",
+            "phone_number": "0300-8881111",  # normalizes to +923008881111 (owned by self.owner)
+            "city": "Mianwali",
+            "password": "CustomerPass123!",
+            "password_confirm": "CustomerPass123!",
+        })
+        self.assertEqual(dup_cust.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('phone_number', dup_cust.data)
+
+        # Owner deactivate -> login blocked -> reactivate -> login works -> safe delete
+        self.client.force_authenticate(user=self.owner)
+        d_res = self.client.post(reverse('accounts:owner_account_status'), {"action": "DEACTIVATE"})
+        self.assertEqual(d_res.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(user=None)
+        b_login = self.client.post(reverse('accounts:login'), {
+            "username": "owner_staff_test@example.com",
+            "password": "OwnerPassword123!",
+        })
+        self.assertEqual(b_login.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Owner self-reactivate
+        r_res = self.client.post(reverse('accounts:owner_account_reactivate'), {
+            "email": "owner_staff_test@example.com",
+            "password": "OwnerPassword123!",
+        })
+        self.assertEqual(r_res.status_code, status.HTTP_200_OK)
+
+        ok_login = self.client.post(reverse('accounts:login'), {
+            "username": "owner_staff_test@example.com",
+            "password": "OwnerPassword123!",
+        })
+        self.assertEqual(ok_login.status_code, status.HTTP_200_OK)
+
+        # Owner safe archive/delete
+        self.client.force_authenticate(user=self.owner)
+        del_res = self.client.post(reverse('accounts:owner_account_status'), {"action": "DELETE", "confirm": True})
+        self.assertEqual(del_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(Pharmacy.objects.filter(id=self.pharmacy.id).exists())  # Pharmacy & history preserved!

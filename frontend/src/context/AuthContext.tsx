@@ -66,6 +66,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('dispensarycare_auth_logout', handleLogoutEvent);
   }, []);
 
+  useEffect(() => {
+    if (token) {
+      refreshProfile();
+    }
+  }, [token]);
+
   return (
     <AuthContext.Provider value={{ user, role, isAuthenticated, token, login, logout, refreshProfile }}>
       {children}

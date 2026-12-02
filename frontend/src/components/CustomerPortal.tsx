@@ -250,7 +250,7 @@ export const CustomerPortal: React.FC = () => {
         fulfillment_type: fulfillmentType,
         delivery_address: fulfillmentType === 'COD' ? deliveryAddress : undefined,
         status: "PENDING_CONFIRMATION",
-        customer_name: `${firstName} ${lastName}`.trim() || user?.username || "Regular Customer",
+        customer_name: `${firstName} ${lastName}`.trim() || user?.email || "Customer",
         customer_phone: contactPhone,
         created_at: "Just Now"
       };
@@ -1205,8 +1205,8 @@ export const CustomerPortal: React.FC = () => {
               
               <div className="p-4 bg-[#F7FAF9] rounded-xl space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-[#718096]">Username:</span>
-                  <strong className="text-[#172B35]">{user?.username}</strong>
+                  <span className="text-[#718096]">Login Email:</span>
+                  <strong className="text-[#172B35]">{user?.email}</strong>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#718096]">Email:</span>

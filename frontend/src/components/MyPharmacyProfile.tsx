@@ -17,7 +17,7 @@ import type { PharmacyDetail } from '../types';
 import { PharmacyLocationMap } from './PharmacyLocationMap';
 
 export const MyPharmacyProfile: React.FC = () => {
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, logout } = useAuth();
   const [pharmacy, setPharmacy] = useState<PharmacyDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [editing, setEditing] = useState<boolean>(false);
@@ -36,6 +36,29 @@ export const MyPharmacyProfile: React.FC = () => {
   const [licenseFile, setLicenseFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [detectingGps, setDetectingGps] = useState(false);
+  const [accountActionLoading, setAccountActionLoading] = useState(false);
+
+  const handleOwnerAccountAction = async (action: 'DEACTIVATE' | 'DELETE') => {
+    const confirmMsg =
+      action === 'DELETE'
+        ? 'Are you sure you want to delete/archive your Pharmacy Owner account? You will no longer be able to sign in, while all historical orders, sales, and inventory records will be safely preserved.'
+        : 'Are you sure you want to deactivate your Pharmacy Owner account? Your store will be paused and you will not be able to sign in until reactivated.';
+    if (!window.confirm(confirmMsg)) return;
+
+    setAccountActionLoading(true);
+    setError(null);
+    try {
+      await apiClient.post('/auth/owner-account/status/', {
+        action,
+        confirm: true,
+      });
+      logout();
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to update owner account status.');
+    } finally {
+      setAccountActionLoading(false);
+    }
+  };
 
   const fetchPharmacy = async () => {
     setLoading(true);
@@ -495,6 +518,36 @@ export const MyPharmacyProfile: React.FC = () => {
           }}
           height="380px"
         />
+      </div>
+
+      {/* 3. PHARMACY OWNER ACCOUNT MANAGEMENT */}
+      <div className="bg-white rounded-2xl border border-rose-200/80 shadow-soft p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="text-base font-bold text-[#172B35]">Owner Account Lifecycle</h3>
+            <p className="text-xs text-[#718096] mt-0.5">
+              Deactivate your owner account temporarily or archive it safely while preserving all historical pharmacy sales, orders, and inventory records.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={accountActionLoading}
+              onClick={() => handleOwnerAccountAction('DEACTIVATE')}
+              className="px-4 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition disabled:opacity-50"
+            >
+              Deactivate Account
+            </button>
+            <button
+              type="button"
+              disabled={accountActionLoading}
+              onClick={() => handleOwnerAccountAction('DELETE')}
+              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition disabled:opacity-50"
+            >
+              Delete / Archive Account
+            </button>
+          </div>
+        </div>
       </div>
 
     </div>

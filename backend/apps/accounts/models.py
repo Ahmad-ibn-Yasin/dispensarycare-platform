@@ -1,9 +1,29 @@
 from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
 from django.contrib.auth.models import AbstractUser
 from django.utils import timezone
 import hashlib
+import re
 import secrets
 from datetime import timedelta
+
+
+def normalize_email_address(email: str | None) -> str:
+    return (email or '').strip().lower()
+
+
+def normalize_phone_number(phone: str | None) -> str | None:
+    if not phone:
+        return None
+    cleaned = re.sub(r'[\s\-\(\)\.]+', '', str(phone).strip())
+    if not cleaned:
+        return None
+    if cleaned.startswith('00'):
+        cleaned = '+' + cleaned[2:]
+    elif re.fullmatch(r'03\d{9}', cleaned):
+        cleaned = '+92' + cleaned[1:]
+    return cleaned
 
 
 class UserRole(models.TextChoices):
@@ -11,6 +31,13 @@ class UserRole(models.TextChoices):
     PHARMACY_OWNER = 'PHARMACY_OWNER', 'Pharmacy Owner'
     PHARMACY_EMPLOYEE = 'PHARMACY_EMPLOYEE', 'Pharmacy Employee'
     CUSTOMER = 'CUSTOMER', 'Customer'
+
+
+class AccountStatus(models.TextChoices):
+    ACTIVE = 'ACTIVE', 'Active'
+    DEACTIVATED = 'DEACTIVATED', 'Deactivated'
+    PASSWORD_CHANGE_REQUIRED = 'PASSWORD_CHANGE_REQUIRED', 'Password Change Required'
+    DELETED = 'DELETED', 'Deleted / Archived'
 
 
 class User(AbstractUser):
@@ -50,6 +77,14 @@ class User(AbstractUser):
         help_text="Designates whether this account has been suspended by a Super Admin."
     )
     suspension_reason = models.TextField(blank=True, default='')
+    account_status = models.CharField(
+        max_length=30,
+        choices=AccountStatus.choices,
+        default=AccountStatus.ACTIVE,
+        db_index=True,
+        help_text="Lifecycle status of the account (Active, Deactivated, Password Change Required, Deleted)."
+    )
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -58,6 +93,18 @@ class User(AbstractUser):
         verbose_name = 'User'
         verbose_name_plural = 'Users'
         ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                Lower('email'),
+                condition=~Q(email=''),
+                name='unique_user_email_ci',
+            ),
+            models.UniqueConstraint(
+                fields=['phone_number'],
+                condition=Q(phone_number__isnull=False) & ~Q(phone_number=''),
+                name='unique_user_phone_nonempty',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.username} ({self.get_role_display()})"

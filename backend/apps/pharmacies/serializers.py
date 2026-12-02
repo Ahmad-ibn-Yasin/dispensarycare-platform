@@ -2,7 +2,9 @@ from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
-from accounts.models import UserRole
+import secrets
+import string
+from accounts.models import UserRole, AccountStatus, normalize_email_address, normalize_phone_number
 from .models import Pharmacy, PharmacyStatus, PharmacyEmployee, PharmacyRole
 
 User = get_user_model()
@@ -109,20 +111,25 @@ class PharmacyVerificationActionSerializer(serializers.Serializer):
 
 class PharmacyEmployeeSerializer(serializers.ModelSerializer):
     """
-    Serializer for listing, creating, and updating pharmacy staff members with roles and granular permissions.
+    Serializer for listing, creating, and updating pharmacy staff members with roles,
+    granular permissions, password permissions, and lifecycle status.
+    Email is the primary login identifier; internal username is auto-generated if omitted.
     """
-    username = serializers.CharField(source='user.username', required=True)
+    username = serializers.CharField(source='user.username', required=False, allow_blank=True)
     email = serializers.EmailField(source='user.email', required=True)
-    password = serializers.CharField(write_only=True, required=False, validators=[validate_password])
+    password = serializers.CharField(write_only=True, required=False, allow_blank=True, validators=[validate_password])
     first_name = serializers.CharField(source='user.first_name', required=False, allow_blank=True)
     last_name = serializers.CharField(source='user.last_name', required=False, allow_blank=True)
-    phone_number = serializers.CharField(source='user.phone_number', required=False, allow_blank=True)
+    phone_number = serializers.CharField(source='user.phone_number', required=False, allow_blank=True, allow_null=True)
     role_id = serializers.PrimaryKeyRelatedField(
         queryset=PharmacyRole.objects.all(),
         source='role',
         required=False,
         allow_null=True
     )
+    is_active = serializers.BooleanField(default=True, required=False)
+    can_change_password = serializers.BooleanField(default=True, required=False)
+    must_change_password = serializers.BooleanField(required=False)
 
     class Meta:
         model = PharmacyEmployee
@@ -130,46 +137,83 @@ class PharmacyEmployeeSerializer(serializers.ModelSerializer):
             'id', 'username', 'email', 'password', 'first_name', 'last_name', 'phone_number',
             'role_id', 'role_name',
             'can_manage_inventory', 'can_process_sales', 'can_view_reports', 'can_manage_orders',
-            'can_confirm_phone_orders',
-            'is_active', 'created_at'
+            'can_confirm_phone_orders', 'can_change_password', 'must_change_password',
+            'account_status', 'is_active', 'created_at'
         ]
         read_only_fields = ['id', 'created_at']
 
     def validate_username(self, value):
+        clean = (value or '').strip()
+        if not clean:
+            return ''
         instance = getattr(self, 'instance', None)
-        qs = User.objects.filter(username__iexact=value)
+        qs = User.objects.filter(username__iexact=clean)
         if instance:
             qs = qs.exclude(id=instance.user.id)
         if qs.exists():
             raise serializers.ValidationError("A user with this username already exists.")
-        return value
+        return clean
 
     def validate_email(self, value):
+        clean_email = normalize_email_address(value)
         instance = getattr(self, 'instance', None)
-        qs = User.objects.filter(email__iexact=value)
+        qs = User.objects.filter(email__iexact=clean_email)
         if instance:
             qs = qs.exclude(id=instance.user.id)
         if qs.exists():
-            raise serializers.ValidationError("A user with this email already exists.")
-        return value
+            raise serializers.ValidationError("This email address is already registered with another account.")
+        return clean_email
+
+    def validate_phone_number(self, value):
+        norm_phone = normalize_phone_number(value)
+        if norm_phone:
+            instance = getattr(self, 'instance', None)
+            qs = User.objects.filter(phone_number=norm_phone)
+            if instance:
+                qs = qs.exclude(id=instance.user.id)
+            if qs.exists():
+                raise serializers.ValidationError("This contact number is already registered with another account.")
+        return norm_phone
 
     def create(self, validated_data):
         user_data = validated_data.pop('user')
-        password = validated_data.pop('password', 'StaffPass123!')
+        raw_password = (validated_data.pop('password', '') or '').strip()
+        if not raw_password:
+            alphabet = string.ascii_letters + string.digits + '!@#$%'
+            raw_password = ''.join(secrets.choice(alphabet) for _ in range(12))
+
         pharmacy = self.context['pharmacy']
+        clean_email = normalize_email_address(user_data['email'])
+        username = (user_data.get('username') or '').strip()
+        if not username:
+            base = clean_email.split('@')[0] or 'staff'
+            base = ''.join(ch for ch in base if ch.isalnum() or ch in ('_', '.'))[:24] or 'staff'
+            username = base
+            counter = 1
+            while User.objects.filter(username__iexact=username).exists():
+                username = f"{base}_{counter}"
+                counter += 1
+
+        can_change = validated_data.get('can_change_password', True)
+        must_change = validated_data.get('must_change_password', can_change)
+        validated_data['must_change_password'] = must_change
+        validated_data['is_active'] = True
+        emp_status = 'PASSWORD_CHANGE_REQUIRED' if must_change else 'ACTIVE'
+        validated_data['account_status'] = emp_status
 
         with transaction.atomic():
             user = User.objects.create_user(
-                username=user_data['username'],
-                email=user_data['email'],
-                password=password,
+                username=username,
+                email=clean_email,
+                password=raw_password,
                 first_name=user_data.get('first_name', ''),
                 last_name=user_data.get('last_name', ''),
-                phone_number=user_data.get('phone_number', ''),
+                phone_number=normalize_phone_number(user_data.get('phone_number')),
                 role=UserRole.PHARMACY_EMPLOYEE,
                 city=pharmacy.city,
                 address=pharmacy.address,
-                is_email_verified=True
+                is_email_verified=True,
+                account_status=AccountStatus.PASSWORD_CHANGE_REQUIRED if must_change else AccountStatus.ACTIVE,
             )
 
             employee = PharmacyEmployee.objects.create(
@@ -177,18 +221,33 @@ class PharmacyEmployeeSerializer(serializers.ModelSerializer):
                 user=user,
                 **validated_data
             )
+            employee._transient_temp_password = raw_password
             return employee
 
     def update(self, instance, validated_data):
         user_data = validated_data.pop('user', None)
-        password = validated_data.pop('password', None)
+        password = (validated_data.pop('password', '') or '').strip()
 
         with transaction.atomic():
             if user_data:
                 for attr, val in user_data.items():
+                    if attr == 'username' and not val:
+                        continue
+                    if attr == 'email':
+                        val = normalize_email_address(val)
+                    if attr == 'phone_number':
+                        val = normalize_phone_number(val)
                     setattr(instance.user, attr, val)
             if password:
                 instance.user.set_password(password)
+            if 'is_active' in validated_data:
+                instance.user.is_active = validated_data['is_active']
+                if not validated_data['is_active']:
+                    validated_data['account_status'] = 'DEACTIVATED'
+                    instance.user.account_status = AccountStatus.DEACTIVATED
+                elif instance.user.account_status == AccountStatus.DEACTIVATED:
+                    validated_data['account_status'] = 'ACTIVE'
+                    instance.user.account_status = AccountStatus.ACTIVE
             instance.user.save()
 
             for attr, val in validated_data.items():

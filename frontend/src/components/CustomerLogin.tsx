@@ -36,7 +36,7 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier || !password) {
-      setError('Please enter your email or username and your password.');
+      setError('Please enter your email address and password.');
       return;
     }
 
@@ -67,7 +67,7 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
     } catch (err: any) {
       const message =
         err.response?.data?.detail ||
-        'We could not sign you in. Please check your email/username and password.';
+        'We could not sign you in. Please check your email address and password.';
       setError(message);
     } finally {
       setLoading(false);
@@ -117,18 +117,18 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-[#172B35] mb-1.5">
-                Email or Username
+                Email Address
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                   <UserIcon className="w-4 h-4" />
                 </div>
                 <input
-                  type="text"
+                  type="email"
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="Enter your email or username"
+                  placeholder="you@example.com"
                   className="input-base"
                 />
               </div>

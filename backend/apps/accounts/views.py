@@ -13,7 +13,7 @@ from django.conf import settings
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.db.models import Count, Sum, Q
-from accounts.models import UserRole, AuditLog
+from accounts.models import UserRole, AccountStatus, AuditLog
 from accounts.serializers import (
     CustomTokenObtainPairSerializer,
     UserProfileSerializer,
@@ -25,6 +25,7 @@ from accounts.serializers import (
     AuditLogSerializer,
     PasswordResetRequestSerializer,
     PasswordResetConfirmSerializer,
+    ChangePasswordSerializer,
 )
 from accounts.otp_service import send_verification_otp, verify_customer_otp
 from accounts.email_service import send_password_reset_email
@@ -481,6 +482,18 @@ class PasswordResetRequestView(APIView):
         if portal == 'pharmacy' and user.role not in (UserRole.PHARMACY_OWNER, UserRole.PHARMACY_EMPLOYEE):
             return Response(generic_response, status=status.HTTP_200_OK)
 
+        # Enforce staff password-change permission on self-service recovery
+        if user.is_pharmacy_employee and hasattr(user, 'employee_profile'):
+            if not user.employee_profile.can_change_password:
+                AuditLog.log_action(
+                    action='STAFF_PASSWORD_RESET_BLOCKED',
+                    user=user,
+                    pharmacy=user.pharmacy,
+                    target_type='User',
+                    target_id=user.id,
+                )
+                return Response(generic_response, status=status.HTTP_200_OK)
+
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
         frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173').rstrip('/')
@@ -543,6 +556,13 @@ class PasswordResetConfirmView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        if user.is_pharmacy_employee and hasattr(user, 'employee_profile'):
+            if not user.employee_profile.can_change_password:
+                return Response(
+                    {"detail": "Self-service password changes are disabled for your staff account. Please ask your pharmacy owner."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
         if not default_token_generator.check_token(user, token):
             return Response(
                 {"detail": "This password reset link is invalid, expired, or has already been used."},
@@ -555,7 +575,16 @@ class PasswordResetConfirmView(APIView):
             return Response({"new_password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         user.set_password(new_password)
+        if user.account_status == AccountStatus.PASSWORD_CHANGE_REQUIRED:
+            user.account_status = AccountStatus.ACTIVE
         user.save()
+
+        if user.is_pharmacy_employee and hasattr(user, 'employee_profile'):
+            emp = user.employee_profile
+            emp.must_change_password = False
+            if emp.account_status == 'PASSWORD_CHANGE_REQUIRED':
+                emp.account_status = 'ACTIVE'
+            emp.save(update_fields=['must_change_password', 'account_status'])
 
         AuditLog.log_action(
             action='PASSWORD_RESET_COMPLETED',
@@ -568,3 +597,164 @@ class PasswordResetConfirmView(APIView):
         return Response({
             "message": "Your password has been updated. You can now sign in with your new password."
         }, status=status.HTTP_200_OK)
+
+
+class ChangePasswordView(APIView):
+    """
+    Authenticated endpoint for users to change their own password.
+    Enforces staff 'can_change_password' permission on the backend.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        if user.is_pharmacy_employee and hasattr(user, 'employee_profile'):
+            if not user.employee_profile.can_change_password:
+                return Response(
+                    {"detail": "Password changes are disabled for your account by your pharmacy owner."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        serializer = ChangePasswordSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        if not user.check_password(serializer.validated_data['current_password']):
+            return Response(
+                {"current_password": ["Your current password is incorrect."]},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        new_password = serializer.validated_data['new_password']
+        try:
+            validate_password(new_password, user)
+        except DjangoValidationError as exc:
+            return Response({"new_password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(new_password)
+        if user.account_status == AccountStatus.PASSWORD_CHANGE_REQUIRED:
+            user.account_status = AccountStatus.ACTIVE
+        user.save()
+
+        if user.is_pharmacy_employee and hasattr(user, 'employee_profile'):
+            emp = user.employee_profile
+            emp.must_change_password = False
+            if emp.account_status == 'PASSWORD_CHANGE_REQUIRED':
+                emp.account_status = 'ACTIVE'
+            emp.save(update_fields=['must_change_password', 'account_status'])
+
+        AuditLog.log_action(
+            action='USER_PASSWORD_CHANGED',
+            user=user,
+            pharmacy=user.pharmacy,
+            target_type='User',
+            target_id=user.id,
+        )
+        return Response({"message": "Your password has been updated successfully."}, status=status.HTTP_200_OK)
+
+
+class OwnerAccountStatusView(APIView):
+    """
+    Pharmacy Owner Account Lifecycle Management:
+    - ACTIVATE / REACTIVATE
+    - DEACTIVATE (blocks login while preserving all records)
+    - DELETE (safe archival preserving historical orders, sales, inventory, and financial records)
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from django.utils import timezone as dj_timezone
+
+        action = (request.data.get('action') or '').strip().upper()
+        owner_id = request.data.get('owner_id')
+        confirm = request.data.get('confirm', False)
+
+        if request.user.is_superadmin and owner_id:
+            target_user = User.objects.filter(pk=owner_id, role=UserRole.PHARMACY_OWNER).first()
+            if not target_user:
+                return Response({"detail": "Pharmacy owner account not found."}, status=status.HTTP_404_NOT_FOUND)
+        elif request.user.is_pharmacy_owner:
+            target_user = request.user
+        else:
+            return Response({"detail": "Only Pharmacy Owners or Administrators can manage owner account status."}, status=status.HTTP_403_FORBIDDEN)
+
+        pharmacy = getattr(target_user, 'owned_pharmacy', None)
+
+        if action in ('ACTIVATE', 'REACTIVATE'):
+            if target_user.account_status == AccountStatus.DELETED and not request.user.is_superadmin:
+                return Response({"detail": "Archived accounts require administrator review to restore."}, status=status.HTTP_403_FORBIDDEN)
+            target_user.is_active = True
+            target_user.account_status = AccountStatus.ACTIVE
+            target_user.deleted_at = None
+            target_user.save(update_fields=['is_active', 'account_status', 'deleted_at'])
+            if pharmacy:
+                pharmacy.is_active = True
+                pharmacy.save(update_fields=['is_active'])
+            AuditLog.log_action('OWNER_ACCOUNT_ACTIVATED', user=request.user, pharmacy=pharmacy, target_type='User', target_id=target_user.id)
+            return Response({"message": "Pharmacy owner account is now active.", "account_status": target_user.account_status})
+
+        elif action == 'DEACTIVATE':
+            target_user.is_active = False
+            target_user.account_status = AccountStatus.DEACTIVATED
+            target_user.save(update_fields=['is_active', 'account_status'])
+            if pharmacy:
+                pharmacy.is_active = False
+                pharmacy.save(update_fields=['is_active'])
+            AuditLog.log_action('OWNER_ACCOUNT_DEACTIVATED', user=request.user, pharmacy=pharmacy, target_type='User', target_id=target_user.id)
+            return Response({"message": "Pharmacy owner account has been deactivated.", "account_status": target_user.account_status})
+
+        elif action == 'DELETE':
+            if not confirm:
+                return Response({"detail": "Please confirm account deletion before proceeding."}, status=status.HTTP_400_BAD_REQUEST)
+            target_user.is_active = False
+            target_user.account_status = AccountStatus.DELETED
+            target_user.deleted_at = dj_timezone.now()
+            target_user.save(update_fields=['is_active', 'account_status', 'deleted_at'])
+            if pharmacy:
+                pharmacy.is_active = False
+                pharmacy.save(update_fields=['is_active'])
+                # Also deactivate all staff under this archived pharmacy
+                pharmacy.employees.update(is_active=False, account_status='DEACTIVATED')
+            AuditLog.log_action('OWNER_ACCOUNT_ARCHIVED', user=request.user, pharmacy=pharmacy, target_type='User', target_id=target_user.id)
+            return Response({
+                "message": "Your owner account has been safely archived. Historical pharmacy orders, sales, and inventory records are preserved.",
+                "account_status": target_user.account_status
+            })
+
+        return Response({"detail": "Invalid action. Use ACTIVATE, DEACTIVATE, REACTIVATE, or DELETE."}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class OwnerAccountReactivateView(APIView):
+    """
+    Allows a voluntarily deactivated Pharmacy Owner to reactivate their account
+    by verifying their email/username and password.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        identifier = (request.data.get('email') or request.data.get('username') or '').strip()
+        password = request.data.get('password') or ''
+        if not identifier or not password:
+            return Response({"detail": "Email and password are required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = User.objects.filter(
+            Q(email__iexact=identifier) | Q(username__iexact=identifier),
+            role=UserRole.PHARMACY_OWNER
+        ).first()
+
+        if not user or not user.check_password(password):
+            return Response({"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        if user.is_suspended or user.account_status == AccountStatus.DELETED:
+            return Response({"detail": "This account cannot be self-reactivated. Please contact DispensaryCare support."}, status=status.HTTP_403_FORBIDDEN)
+
+        user.is_active = True
+        user.account_status = AccountStatus.ACTIVE
+        user.save(update_fields=['is_active', 'account_status'])
+        pharmacy = getattr(user, 'owned_pharmacy', None)
+        if pharmacy:
+            pharmacy.is_active = True
+            pharmacy.save(update_fields=['is_active'])
+
+        AuditLog.log_action('OWNER_ACCOUNT_SELF_REACTIVATED', user=user, pharmacy=pharmacy, target_type='User', target_id=user.id)
+        return Response({"message": "Your pharmacy owner account has been reactivated. You can now sign in."}, status=status.HTTP_200_OK)

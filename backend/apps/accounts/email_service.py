@@ -187,6 +187,88 @@ def send_verification_email(
     return send_branded_email(recipient_email, subject, plain_text, html_body)
 
 
+def send_staff_onboarding_email(
+    recipient_email: str,
+    staff_name: str,
+    pharmacy_name: str,
+    login_url: str,
+    setup_url: str | None = None,
+    temporary_password_note: str | None = None,
+    can_change_password: bool = True,
+) -> tuple[bool, str]:
+    """
+    Sends a branded onboarding / credential-setup email when a Pharmacy Owner
+    creates or resets a staff member's account. Never sends existing passwords.
+    """
+    greeting = f"Hello {staff_name}," if staff_name else "Hello,"
+    subject = f"Welcome to {pharmacy_name} on DispensaryCare"
+    heading = f"Your Staff Account for {pharmacy_name}"
+    intro = (
+        f"Your pharmacy owner at {pharmacy_name} has set up your DispensaryCare staff account. "
+        f"You can sign in at the Pharmacy Portal using your registered email address: {recipient_email}."
+    )
+
+    safe_login_url = escape(login_url)
+    if setup_url and can_change_password:
+        safe_setup_url = escape(setup_url)
+        highlight_html = (
+            f'<div style="margin-bottom:14px;">'
+            f'<a href="{safe_setup_url}" style="display:inline-block;background:linear-gradient(135deg,#087653,#159B72);'
+            f'color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:14px 28px;border-radius:12px;">'
+            f'Set Your Password &amp; Get Started</a></div>'
+            f'<div style="font-size:12px;color:#475569;margin-top:8px;">'
+            f'Pharmacy Portal: <a href="{safe_login_url}" style="color:#159B72;font-weight:600;">{safe_login_url}</a></div>'
+        )
+        expiry_text = "This password setup link expires in 30 minutes and can only be used once."
+        instructions = (
+            "1. Click 'Set Your Password' above (or use the temporary password provided by your pharmacy owner). "
+            "2. Open the Pharmacy Portal and sign in with your email address and password."
+        )
+    else:
+        highlight_html = (
+            f'<div style="background-color:#F0FDF8;border:1px solid #BBF7D0;border-radius:12px;padding:16px 20px;text-align:left;font-size:13px;color:#172B35;">'
+            f'<div><strong>Pharmacy:</strong> {escape(pharmacy_name)}</div>'
+            f'<div style="margin-top:6px;"><strong>Login Email:</strong> {escape(recipient_email)}</div>'
+            f'<div style="margin-top:6px;"><strong>Portal Link:</strong> <a href="{safe_login_url}" style="color:#159B72;font-weight:600;">{safe_login_url}</a></div>'
+            f'</div>'
+        )
+        expiry_text = temporary_password_note or "Use the temporary password provided directly by your pharmacy owner to sign in."
+        instructions = (
+            "Open the Pharmacy Portal link above and sign in with your registered email address and the password provided by your pharmacy owner."
+        )
+
+    ignore_text = (
+        "If you were not expecting a staff invitation from this pharmacy, please ignore this email or contact dispensarycare@gmail.com."
+    )
+
+    plain_text = (
+        f"{heading}\n\n"
+        f"{greeting}\n\n"
+        f"{intro}\n\n"
+        f"Pharmacy: {pharmacy_name}\n"
+        f"Login Email: {recipient_email}\n"
+        f"Pharmacy Portal: {login_url}\n"
+        + (f"Password Setup Link: {setup_url}\n\n" if (setup_url and can_change_password) else "\n")
+        + f"{expiry_text}\n\n"
+        f"{instructions}\n\n"
+        f"{ignore_text}\n\n"
+        f"Warm regards,\n"
+        f"The DispensaryCare Team"
+    )
+
+    html_body = _build_branded_html(
+        heading=heading,
+        greeting=greeting,
+        intro_text=intro,
+        highlight_html=highlight_html,
+        expiry_text=expiry_text,
+        instructions_text=instructions,
+        ignore_text=ignore_text,
+    )
+
+    return send_branded_email(recipient_email, subject, plain_text, html_body)
+
+
 def send_password_reset_email(
     recipient_email: str,
     reset_url: str,
@@ -226,6 +308,88 @@ def send_password_reset_email(
         f"{intro}\n\n"
         f"Reset Link: {reset_url}\n\n"
         f"{expiry_text}\n\n"
+        f"{instructions}\n\n"
+        f"{ignore_text}\n\n"
+        f"Warm regards,\n"
+        f"The DispensaryCare Team"
+    )
+
+    html_body = _build_branded_html(
+        heading=heading,
+        greeting=greeting,
+        intro_text=intro,
+        highlight_html=highlight_html,
+        expiry_text=expiry_text,
+        instructions_text=instructions,
+        ignore_text=ignore_text,
+    )
+
+    return send_branded_email(recipient_email, subject, plain_text, html_body)
+
+
+def send_staff_onboarding_email(
+    recipient_email: str,
+    staff_name: str,
+    pharmacy_name: str,
+    login_url: str,
+    setup_url: str | None = None,
+    temporary_password_note: str | None = None,
+    can_change_password: bool = True,
+) -> tuple[bool, str]:
+    """
+    Sends a branded onboarding / credential-setup email when a Pharmacy Owner
+    creates or resets a staff member's account. Never sends existing passwords.
+    """
+    greeting = f"Hello {staff_name}," if staff_name else "Hello,"
+    subject = f"Welcome to {pharmacy_name} on DispensaryCare"
+    heading = f"Your Staff Account for {pharmacy_name}"
+    intro = (
+        f"Your pharmacy owner at {pharmacy_name} has set up your DispensaryCare staff account. "
+        f"You can sign in at the Pharmacy Portal using your registered email address: {recipient_email}."
+    )
+
+    safe_login_url = escape(login_url)
+    if setup_url and can_change_password:
+        safe_setup_url = escape(setup_url)
+        highlight_html = (
+            f'<div style="margin-bottom:14px;">'
+            f'<a href="{safe_setup_url}" style="display:inline-block;background:linear-gradient(135deg,#087653,#159B72);'
+            f'color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:14px 28px;border-radius:12px;">'
+            f'Set Your Password &amp; Get Started</a></div>'
+            f'<div style="font-size:12px;color:#475569;margin-top:8px;">'
+            f'Pharmacy Portal: <a href="{safe_login_url}" style="color:#159B72;font-weight:600;">{safe_login_url}</a></div>'
+        )
+        expiry_text = "This password setup link expires in 30 minutes and can only be used once."
+        instructions = (
+            "1. Click 'Set Your Password' above (or use the temporary password provided by your pharmacy owner). "
+            "2. Open the Pharmacy Portal and sign in with your email address and password."
+        )
+    else:
+        highlight_html = (
+            f'<div style="background-color:#F0FDF8;border:1px solid #BBF7D0;border-radius:12px;padding:16px 20px;text-align:left;font-size:13px;color:#172B35;">'
+            f'<div><strong>Pharmacy:</strong> {escape(pharmacy_name)}</div>'
+            f'<div style="margin-top:6px;"><strong>Login Email:</strong> {escape(recipient_email)}</div>'
+            f'<div style="margin-top:6px;"><strong>Portal Link:</strong> <a href="{safe_login_url}" style="color:#159B72;font-weight:600;">{safe_login_url}</a></div>'
+            f'</div>'
+        )
+        expiry_text = temporary_password_note or "Use the temporary password provided directly by your pharmacy owner to sign in."
+        instructions = (
+            "Open the Pharmacy Portal link above and sign in with your registered email address and the password provided by your pharmacy owner."
+        )
+
+    ignore_text = (
+        "If you were not expecting a staff invitation from this pharmacy, please ignore this email or contact dispensarycare@gmail.com."
+    )
+
+    plain_text = (
+        f"{heading}\n\n"
+        f"{greeting}\n\n"
+        f"{intro}\n\n"
+        f"Pharmacy: {pharmacy_name}\n"
+        f"Login Email: {recipient_email}\n"
+        f"Pharmacy Portal: {login_url}\n"
+        + (f"Password Setup Link: {setup_url}\n\n" if (setup_url and can_change_password) else "\n")
+        + f"{expiry_text}\n\n"
         f"{instructions}\n\n"
         f"{ignore_text}\n\n"
         f"Warm regards,\n"

@@ -171,6 +171,26 @@ class PharmacyEmployee(models.Model):
         default=True,
         help_text="Permission to place confirmation calls and record call outcomes."
     )
+    can_change_password = models.BooleanField(
+        default=True,
+        help_text="Whether the staff member is allowed to change their own password."
+    )
+    must_change_password = models.BooleanField(
+        default=False,
+        help_text="Whether the staff member must set a new password upon next login."
+    )
+    account_status = models.CharField(
+        max_length=30,
+        choices=[
+            ('ACTIVE', 'Active'),
+            ('DEACTIVATED', 'Deactivated'),
+            ('PASSWORD_CHANGE_REQUIRED', 'Password Change Required'),
+            ('DELETED', 'Deleted / Archived'),
+        ],
+        default='ACTIVE',
+        db_index=True
+    )
+    deleted_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

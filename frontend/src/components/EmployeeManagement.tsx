@@ -10,7 +10,12 @@ import {
   CheckCircle,
   Edit,
   History,
-  Lock
+  Lock,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Trash2,
+  Copy
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -38,9 +43,10 @@ export const EmployeeManagement: React.FC = () => {
   const [auditFilter, setAuditFilter] = useState<string>('ALL');
 
   // Add Form State
-  const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(true);
+  const [newCanChangePassword, setNewCanChangePassword] = useState(true);
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
   const [newPhone, setNewPhone] = useState('');
@@ -51,18 +57,37 @@ export const EmployeeManagement: React.FC = () => {
   const [permConfirmCalls, setPermConfirmCalls] = useState(true);
   const [selectedPresetRole, setSelectedPresetRole] = useState('CUSTOM');
 
+  // Issued temporary credentials modal (shown once on creation or owner reset)
+  const [issuedCreds, setIssuedCreds] = useState<{
+    email: string;
+    temporaryPassword: string;
+    emailSent: boolean;
+    title: string;
+  } | null>(null);
+
   // Edit Form State
   const [editFirstName, setEditFirstName] = useState('');
   const [editLastName, setEditLastName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editRoleName, setEditRoleName] = useState('');
   const [editPassword, setEditPassword] = useState('');
+  const [editCanChangePassword, setEditCanChangePassword] = useState(true);
   const [editPermInventory, setEditPermInventory] = useState(false);
   const [editPermSales, setEditPermSales] = useState(false);
   const [editPermReports, setEditPermReports] = useState(false);
   const [editPermOrders, setEditPermOrders] = useState(false);
   const [editPermConfirmCalls, setEditPermConfirmCalls] = useState(false);
   const [editIsActive, setEditIsActive] = useState(true);
+
+  const generateTempPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$';
+    let pwd = '';
+    for (let i = 0; i < 12; i++) {
+      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setNewPassword(pwd);
+    setShowNewPassword(true);
+  };
 
   const applyRolePreset = (role: string, isEditing = false) => {
     let inv = false, sal = false, ord = false, rep = false, con = false, title = 'Custom Staff';
@@ -170,8 +195,7 @@ export const EmployeeManagement: React.FC = () => {
 
     try {
       const res = await apiClient.post('/pharmacies/employees/', {
-        username: newUsername.trim(),
-        email: newEmail.trim(),
+        email: newEmail.trim().toLowerCase(),
         password: newPassword,
         first_name: newFirstName.trim(),
         last_name: newLastName.trim(),
@@ -182,15 +206,22 @@ export const EmployeeManagement: React.FC = () => {
         can_view_reports: permReports,
         can_manage_orders: permOrders,
         can_confirm_phone_orders: permConfirmCalls,
+        can_change_password: newCanChangePassword,
       });
       setEmployees(prev => [res.data, ...prev]);
       setIsAddModalOpen(false);
-      setSuccessMsg(`Employee account for '${newUsername}' created successfully with role ${roleTitle}.`);
+      setIssuedCreds({
+        email: res.data.email,
+        temporaryPassword: res.data.temporary_password || newPassword,
+        emailSent: Boolean(res.data.onboarding_email_sent),
+        title: `Staff Account Created (${roleTitle})`,
+      });
+      setSuccessMsg(`Staff account for '${res.data.email}' created successfully.`);
       
       // Reset form
-      setNewUsername('');
       setNewEmail('');
       setNewPassword('');
+      setNewCanChangePassword(true);
       setNewFirstName('');
       setNewLastName('');
       setNewPhone('');
@@ -216,6 +247,7 @@ export const EmployeeManagement: React.FC = () => {
     setEditPermReports(emp.can_view_reports);
     setEditPermOrders(emp.can_manage_orders);
     setEditPermConfirmCalls(emp.can_confirm_phone_orders || false);
+    setEditCanChangePassword(emp.can_change_password !== false);
     setEditIsActive(emp.is_active);
     setIsEditModalOpen(true);
   };
@@ -236,6 +268,7 @@ export const EmployeeManagement: React.FC = () => {
         can_view_reports: editPermReports,
         can_manage_orders: editPermOrders,
         can_confirm_phone_orders: editPermConfirmCalls,
+        can_change_password: editCanChangePassword,
         is_active: editIsActive,
       };
       if (editPassword.trim()) {
@@ -258,21 +291,47 @@ export const EmployeeManagement: React.FC = () => {
   };
 
   const handleToggleActiveStatus = async (emp: PharmacyEmployee) => {
-    const action = emp.is_active ? 'deactivate' : 'reactivate';
-    if (!window.confirm(`Are you sure you want to ${action} employee '@${emp.username}'?`)) return;
+    const action = emp.is_active ? 'DEACTIVATE' : 'REACTIVATE';
+    const label = emp.is_active ? 'deactivate' : 'reactivate';
+    if (!window.confirm(`Are you sure you want to ${label} staff account '${emp.email}'?`)) return;
     try {
-      if (emp.is_active) {
-        await apiClient.delete(`/pharmacies/employees/${emp.id}/`);
-        setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, is_active: false } : e));
-        setSuccessMsg(`Employee '@${emp.username}' has been deactivated.`);
-      } else {
-        const res = await apiClient.patch(`/pharmacies/employees/${emp.id}/`, { is_active: true });
-        setEmployees(prev => prev.map(e => e.id === emp.id ? res.data : e));
-        setSuccessMsg(`Employee '@${emp.username}' has been reactivated.`);
-      }
-      setTimeout(() => setSuccessMsg(null), 3000);
-    } catch (err) {
-      setError(`Failed to update employee status.`);
+      const res = await apiClient.post(`/pharmacies/employees/${emp.id}/status/`, { action });
+      setEmployees(prev => prev.map(e => e.id === emp.id ? res.data.employee : e));
+      setSuccessMsg(res.data.message);
+      setTimeout(() => setSuccessMsg(null), 3500);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to update staff account status.');
+    }
+  };
+
+  const handleResetStaffCredentials = async (emp: PharmacyEmployee) => {
+    if (!window.confirm(`Reset password for '${emp.email}' and send a credential reset email?`)) return;
+    try {
+      const res = await apiClient.post(`/pharmacies/employees/${emp.id}/reset-password/`);
+      setEmployees(prev => prev.map(e => e.id === emp.id ? res.data.employee : e));
+      setIssuedCreds({
+        email: emp.email,
+        temporaryPassword: res.data.temporary_password,
+        emailSent: Boolean(res.data.email_sent),
+        title: 'Staff Credentials Reset',
+      });
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to reset staff credentials.');
+    }
+  };
+
+  const handleDeleteStaff = async (emp: PharmacyEmployee) => {
+    if (!window.confirm(`Delete/archive staff account '${emp.email}'? They will no longer be able to sign in, while historical sales and orders remain preserved.`)) return;
+    try {
+      const res = await apiClient.post(`/pharmacies/employees/${emp.id}/status/`, {
+        action: 'DELETE',
+        confirm: true,
+      });
+      setEmployees(prev => prev.filter(e => e.id !== emp.id));
+      setSuccessMsg(res.data.message);
+      setTimeout(() => setSuccessMsg(null), 3500);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to archive staff account.');
     }
   };
 
@@ -408,21 +467,32 @@ export const EmployeeManagement: React.FC = () => {
                   
                   {/* Left: User Identity & Role Badge */}
                   <div className="space-y-1.5 min-w-[240px]">
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-black text-sm text-[#172B35]">
-                        {emp.first_name || emp.username} {emp.last_name || ''}
+                        {emp.first_name || emp.email} {emp.last_name || ''}
                       </span>
                       <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                        emp.is_active ? 'bg-emerald-50 text-[#087653] border border-emerald-200' : 'bg-slate-100 text-slate-500'
+                        !emp.is_active || emp.account_status === 'DEACTIVATED'
+                          ? 'bg-slate-100 text-slate-600'
+                          : emp.account_status === 'PASSWORD_CHANGE_REQUIRED'
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : 'bg-emerald-50 text-[#087653] border border-emerald-200'
                       }`}>
-                        {emp.is_active ? 'Active' : 'Inactive'}
+                        {!emp.is_active || emp.account_status === 'DEACTIVATED'
+                          ? 'Deactivated'
+                          : emp.account_status === 'PASSWORD_CHANGE_REQUIRED'
+                          ? 'Password Change Required'
+                          : 'Active'}
                       </span>
                     </div>
 
-                    <div className="text-xs text-[#718096] flex items-center space-x-2">
-                      <span className="font-mono text-[11px] text-[#159B72]">@{emp.username}</span>
-                      <span>•</span>
-                      <span>{emp.email}</span>
+                    <div className="text-xs text-[#718096] flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium text-[#159B72]">{emp.email}</span>
+                      {emp.can_change_password === false && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
+                          Password Locked
+                        </span>
+                      )}
                     </div>
 
                     {emp.phone_number && (
@@ -497,13 +567,22 @@ export const EmployeeManagement: React.FC = () => {
                   </div>
 
                   {/* Right: Actions */}
-                  <div className="flex items-center space-x-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       onClick={() => openEditModal(emp)}
                       className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-[#172B35] hover:bg-slate-100 transition flex items-center space-x-1"
                     >
                       <Edit className="w-3.5 h-3.5 text-[#159B72]" />
-                      <span>Edit & Reset</span>
+                      <span>Edit</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleResetStaffCredentials(emp)}
+                      className="px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-bold transition flex items-center space-x-1"
+                      title="Generate new temporary password and email staff"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Reset Password</span>
                     </button>
 
                     <button
@@ -515,6 +594,14 @@ export const EmployeeManagement: React.FC = () => {
                       }`}
                     >
                       {emp.is_active ? <span>Deactivate</span> : <span>Reactivate</span>}
+                    </button>
+
+                    <button
+                      onClick={() => handleDeleteStaff(emp)}
+                      className="p-1.5 rounded-xl border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition"
+                      title="Delete / Archive Staff Account"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
@@ -631,40 +718,15 @@ export const EmployeeManagement: React.FC = () => {
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#172B35] mb-1">Username *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newUsername}
-                    onChange={(e) => setNewUsername(e.target.value)}
-                    placeholder="cashier_ali"
-                    className="w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F7FAF9] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#172B35] mb-1">Email *</label>
+                  <label className="block text-xs font-bold text-[#172B35] mb-1">Staff Login Email *</label>
                   <input
                     type="email"
                     required
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="ali@shaheen.com"
-                    className="w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F7FAF9] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#172B35] mb-1">Password *</label>
-                  <input
-                    type="password"
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Min 8 characters"
+                    placeholder="staff@pharmacy.com"
                     className="w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F7FAF9] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
                   />
                 </div>
@@ -678,6 +740,41 @@ export const EmployeeManagement: React.FC = () => {
                     className="w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F7FAF9] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#159B72]"
                   />
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-[#172B35]">Temporary Password *</label>
+                  <button
+                    type="button"
+                    onClick={generateTempPassword}
+                    className="text-[11px] font-bold text-[#159B72] hover:underline"
+                  >
+                    Generate Secure Password
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min 8 characters (visible so you can share it)"
+                    className="w-full text-xs px-3.5 py-2 pr-9 rounded-xl border border-slate-200 bg-[#F7FAF9] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#159B72] font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                    aria-label="Toggle temporary password visibility"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-[10px] text-[#718096] mt-1">
+                  Staff will sign in using their <strong>Email Address</strong> and this password. An onboarding email is also sent automatically.
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -756,6 +853,34 @@ export const EmployeeManagement: React.FC = () => {
                   />
                   <span>Financial Reports (P&L, gross margins, and expense records)</span>
                 </label>
+
+                <div className="pt-2 border-t border-slate-100">
+                  <label className="block text-xs font-bold text-[#172B35] mb-1.5">Staff Password Permission</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewCanChangePassword(true)}
+                      className={`px-3 py-2 rounded-xl border text-left text-[11px] font-semibold transition ${
+                        newCanChangePassword
+                          ? 'bg-[#F0FDF8] border-[#159B72] text-[#087653]'
+                          : 'bg-slate-50 border-slate-200 text-[#718096]'
+                      }`}
+                    >
+                      Allow staff to change password
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewCanChangePassword(false)}
+                      className={`px-3 py-2 rounded-xl border text-left text-[11px] font-semibold transition ${
+                        !newCanChangePassword
+                          ? 'bg-amber-50 border-amber-400 text-amber-900'
+                          : 'bg-slate-50 border-slate-200 text-[#718096]'
+                      }`}
+                    >
+                      Do not allow password change
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="flex justify-end space-x-2 pt-4 border-t border-slate-100">
@@ -868,8 +993,8 @@ export const EmployeeManagement: React.FC = () => {
                 />
               </div>
 
-              {/* Status Toggle */}
-              <div>
+              {/* Status & Password Permission Toggles */}
+              <div className="space-y-2">
                 <label className="flex items-center space-x-2 cursor-pointer text-xs font-bold text-[#172B35]">
                   <input
                     type="checkbox"
@@ -878,6 +1003,16 @@ export const EmployeeManagement: React.FC = () => {
                     className="rounded text-[#159B72]"
                   />
                   <span>Account Active & Permitted to Sign In</span>
+                </label>
+
+                <label className="flex items-center space-x-2 cursor-pointer text-xs font-bold text-[#172B35]">
+                  <input
+                    type="checkbox"
+                    checked={editCanChangePassword}
+                    onChange={(e) => setEditCanChangePassword(e.target.checked)}
+                    className="rounded text-[#159B72]"
+                  />
+                  <span>Allow Staff Member to Change Their Own Password</span>
                 </label>
               </div>
 
@@ -954,6 +1089,68 @@ export const EmployeeManagement: React.FC = () => {
               </div>
 
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* 3. ONE-TIME ISSUED CREDENTIALS MODAL */}
+      {issuedCreds && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-scale-in">
+            <div className="bg-[#172B35] px-6 py-4 text-white flex justify-between items-center">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-[#159B72]" />
+                <h3 className="text-base font-black">{issuedCreds.title}</h3>
+              </div>
+              <button onClick={() => setIssuedCreds(null)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4 text-xs">
+              <p className="text-[#718096] leading-relaxed">
+                Share these login credentials with your staff member. For security, this temporary password is only shown once and cannot be retrieved later.
+              </p>
+
+              <div className="bg-[#F0FDF8] border border-[#159B72]/25 rounded-2xl p-4 space-y-2.5">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-[#087653] block">Login Email</span>
+                  <span className="font-bold text-sm text-[#172B35]">{issuedCreds.email}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#159B72]/15">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-[#087653] block">Temporary Password</span>
+                    <span className="font-mono font-bold text-sm text-[#172B35] select-all">{issuedCreds.temporaryPassword}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(issuedCreds.temporaryPassword)}
+                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#159B72] text-[11px] font-bold text-[#172B35] flex items-center gap-1"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-[#159B72]" />
+                    Copy
+                  </button>
+                </div>
+              </div>
+
+              <div className={`p-3 rounded-xl text-[11px] flex items-center gap-2 ${
+                issuedCreds.emailSent ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
+              }`}>
+                <CheckCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  {issuedCreds.emailSent
+                    ? 'An onboarding email with portal instructions has been sent to the staff member.'
+                    : 'Onboarding email could not be delivered right now. Please share these credentials directly.'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIssuedCreds(null)}
+                className="w-full py-2.5 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white font-bold text-xs transition"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}

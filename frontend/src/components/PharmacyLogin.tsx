@@ -126,7 +126,7 @@ export const PharmacyLogin: React.FC<PharmacyLoginProps> = ({
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-[#172B35] mb-1.5">
-                Staff Username or Email
+                Email Address
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -137,7 +137,7 @@ export const PharmacyLogin: React.FC<PharmacyLoginProps> = ({
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="Enter your username or email"
+                  placeholder="Enter your registered email address"
                   className="input-base"
                 />
               </div>

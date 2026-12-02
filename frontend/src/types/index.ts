@@ -71,6 +71,9 @@ export interface PharmacyEmployee {
   can_view_reports: boolean;
   can_manage_orders: boolean;
   can_confirm_phone_orders?: boolean;
+  can_change_password?: boolean;
+  must_change_password?: boolean;
+  account_status?: 'ACTIVE' | 'DEACTIVATED' | 'PASSWORD_CHANGE_REQUIRED' | 'DELETED' | string;
   is_active: boolean;
   created_at: string;
 }
@@ -90,6 +93,9 @@ export interface User {
   area?: string;
   is_email_verified?: boolean;
   is_suspended?: boolean;
+  account_status?: string;
+  can_change_password?: boolean;
+  must_change_password?: boolean;
   latitude?: number | null;
   longitude?: number | null;
   profile_picture?: string | null;

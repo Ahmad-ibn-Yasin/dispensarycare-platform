@@ -3,7 +3,14 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
-from accounts.models import UserRole, AuditLog
+from django.db.models import Q
+from accounts.models import (
+    UserRole,
+    AccountStatus,
+    AuditLog,
+    normalize_email_address,
+    normalize_phone_number,
+)
 from pharmacies.models import Pharmacy, PharmacyStatus, PharmacyEmployee
 from accounts.otp_service import send_verification_otp
 
@@ -44,6 +51,34 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         return token
 
     def validate(self, attrs):
+        identifier = (attrs.get('username') or '').strip()
+        matched_user = None
+        if identifier:
+            matched_user = User.objects.filter(
+                Q(username__iexact=identifier) | Q(email__iexact=identifier)
+            ).first()
+
+        if matched_user:
+            if matched_user.account_status in (AccountStatus.DELETED, AccountStatus.DEACTIVATED) or not matched_user.is_active:
+                raise serializers.ValidationError(
+                    {"detail": "This account has been deactivated. Please contact your pharmacy owner or DispensaryCare support."}
+                )
+            if matched_user.is_suspended:
+                raise serializers.ValidationError(
+                    {"detail": matched_user.suspension_reason or "This account has been suspended by the platform administrator."}
+                )
+            if matched_user.is_pharmacy_employee:
+                emp_profile = getattr(matched_user, 'employee_profile', None)
+                if not emp_profile or not emp_profile.is_active or emp_profile.account_status in ('DEACTIVATED', 'DELETED'):
+                    raise serializers.ValidationError(
+                        {"detail": "Your staff account has been deactivated by the pharmacy owner."}
+                    )
+                if not emp_profile.pharmacy or not emp_profile.pharmacy.is_active:
+                    raise serializers.ValidationError(
+                        {"detail": "Your associated pharmacy is currently inactive."}
+                    )
+            attrs['username'] = matched_user.username
+
         data = super().validate(attrs)
         user = self.user
 
@@ -109,6 +144,15 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                 'closing_time': str(pharmacy.closing_time),
             }
 
+        can_change_password = True
+        must_change_password = False
+        effective_status = user.account_status
+        if user.is_pharmacy_employee and hasattr(user, 'employee_profile'):
+            emp_prof = user.employee_profile
+            can_change_password = emp_prof.can_change_password
+            must_change_password = emp_prof.must_change_password
+            effective_status = emp_prof.account_status or effective_status
+
         data['user'] = {
             'id': user.id,
             'username': user.username,
@@ -122,6 +166,9 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             'city': user.city,
             'area': user.area,
             'is_email_verified': user.is_email_verified,
+            'account_status': effective_status,
+            'can_change_password': can_change_password,
+            'must_change_password': must_change_password,
             'pharmacy': pharmacy_info,
             'permissions': permissions_dict,
         }
@@ -133,23 +180,76 @@ class UserProfileSerializer(serializers.ModelSerializer):
     pharmacy_id = serializers.SerializerMethodField()
     pharmacy_name = serializers.SerializerMethodField()
     pharmacy_status = serializers.SerializerMethodField()
+    pharmacy = serializers.SerializerMethodField()
     full_name = serializers.SerializerMethodField()
     employee_role = serializers.SerializerMethodField()
     role_name = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
+    can_change_password = serializers.SerializerMethodField()
+    must_change_password = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             'id', 'username', 'email', 'first_name', 'last_name', 'full_name',
             'role', 'employee_role', 'role_name', 'permissions', 'phone_number', 'address', 'city', 'area', 'latitude', 
-            'longitude', 'profile_picture', 'is_email_verified', 'is_suspended', 'created_at',
-            'pharmacy_id', 'pharmacy_name', 'pharmacy_status'
+            'longitude', 'profile_picture', 'is_email_verified', 'is_suspended', 'account_status',
+            'can_change_password', 'must_change_password', 'created_at',
+            'pharmacy_id', 'pharmacy_name', 'pharmacy_status', 'pharmacy'
         ]
         read_only_fields = [
-            'id', 'username', 'role', 'employee_role', 'role_name', 'permissions', 'is_email_verified', 'is_suspended', 
-            'created_at', 'pharmacy_id', 'pharmacy_name', 'pharmacy_status'
+            'id', 'username', 'role', 'employee_role', 'role_name', 'permissions', 'is_email_verified', 'is_suspended',
+            'account_status', 'can_change_password', 'must_change_password',
+            'created_at', 'pharmacy_id', 'pharmacy_name', 'pharmacy_status', 'pharmacy'
         ]
+
+    def get_can_change_password(self, obj):
+        if obj.is_pharmacy_employee and hasattr(obj, 'employee_profile'):
+            return obj.employee_profile.can_change_password
+        return True
+
+    def get_must_change_password(self, obj):
+        if obj.is_pharmacy_employee and hasattr(obj, 'employee_profile'):
+            return obj.employee_profile.must_change_password
+        return obj.account_status == AccountStatus.PASSWORD_CHANGE_REQUIRED
+
+    def get_pharmacy(self, obj):
+        p = obj.pharmacy
+        if not p:
+            return None
+        return {
+            'id': p.id,
+            'name': p.name,
+            'license_number': p.license_number,
+            'verification_status': p.verification_status,
+            'is_verified': p.is_verified,
+            'is_suspended': p.is_suspended,
+            'city': p.city,
+            'area': p.area,
+            'address': p.address,
+            'phone_number': p.phone_number,
+            'opening_time': str(p.opening_time),
+            'closing_time': str(p.closing_time),
+        }
+
+    def validate_email(self, value):
+        clean_email = normalize_email_address(value)
+        qs = User.objects.filter(email__iexact=clean_email)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("This email address is already registered with another account.")
+        return clean_email
+
+    def validate_phone_number(self, value):
+        norm_phone = normalize_phone_number(value)
+        if norm_phone:
+            qs = User.objects.filter(phone_number=norm_phone)
+            if self.instance:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError("This contact number is already registered with another account.")
+        return norm_phone
 
     def get_full_name(self, obj):
         name = f"{obj.first_name} {obj.last_name}".strip()
@@ -226,7 +326,7 @@ class CustomerRegisterSerializer(serializers.ModelSerializer):
         fields = ['full_name', 'email', 'phone_number', 'city', 'area', 'password', 'password_confirm']
 
     def validate_email(self, value):
-        clean_email = value.strip().lower()
+        clean_email = normalize_email_address(value)
         existing = User.objects.filter(email__iexact=clean_email).first()
         if existing:
             if existing.is_email_verified or existing.role != UserRole.CUSTOMER:
@@ -237,14 +337,29 @@ class CustomerRegisterSerializer(serializers.ModelSerializer):
         return clean_email
 
     def validate_phone_number(self, value):
-        clean_phone = value.strip()
-        if len(clean_phone) < 7:
+        norm_phone = normalize_phone_number(value)
+        if not norm_phone or len(norm_phone) < 7:
             raise serializers.ValidationError("Please provide a valid contact phone number.")
-        return clean_phone
+        existing_phone_user = User.objects.filter(phone_number=norm_phone).first()
+        if existing_phone_user:
+            # Allow only if it belongs to the same unverified customer recovering registration
+            unverified_user = getattr(self, '_existing_unverified_user', None)
+            if not unverified_user or existing_phone_user.id != unverified_user.id:
+                raise serializers.ValidationError("This contact number is already registered with another account.")
+        return norm_phone
 
     def validate(self, attrs):
         if attrs['password'] != attrs['password_confirm']:
             raise serializers.ValidationError({"password_confirm": "Passwords do not match."})
+        # Re-check phone against resolved unverified user if email was validated after phone
+        norm_phone = attrs.get('phone_number')
+        unverified_user = getattr(self, '_existing_unverified_user', None)
+        if norm_phone:
+            qs = User.objects.filter(phone_number=norm_phone)
+            if unverified_user:
+                qs = qs.exclude(id=unverified_user.id)
+            if qs.exists():
+                raise serializers.ValidationError({"phone_number": "This contact number is already registered with another account."})
         return attrs
 
     def create(self, validated_data):
@@ -365,9 +480,22 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
         return value
 
     def validate_email(self, value):
-        if User.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError("A user with this email already exists.")
-        return value
+        clean_email = normalize_email_address(value)
+        if User.objects.filter(email__iexact=clean_email).exists():
+            raise serializers.ValidationError("An account with this email address is already registered.")
+        return clean_email
+
+    def validate_owner_phone(self, value):
+        norm_phone = normalize_phone_number(value)
+        if norm_phone and User.objects.filter(phone_number=norm_phone).exists():
+            raise serializers.ValidationError("This contact number is already registered with another account.")
+        return norm_phone
+
+    def validate_store_phone(self, value):
+        norm_phone = normalize_phone_number(value)
+        if not norm_phone or len(norm_phone) < 7:
+            raise serializers.ValidationError("Please provide a valid pharmacy contact number.")
+        return norm_phone
 
     def validate_license_number(self, value):
         if Pharmacy.objects.filter(license_number__iexact=value).exists():
@@ -382,12 +510,17 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
     def create(self, validated_data):
         with transaction.atomic():
             # 1. Create User
+            owner_phone = validated_data.get('owner_phone') or validated_data.get('store_phone')
+            norm_owner_phone = normalize_phone_number(owner_phone)
+            if norm_owner_phone and User.objects.filter(phone_number=norm_owner_phone).exists():
+                raise serializers.ValidationError({"store_phone": "This contact number is already registered with another account."})
+
             user = User(
                 username=validated_data['username'],
                 email=validated_data['email'],
                 first_name=validated_data.get('first_name', ''),
                 last_name=validated_data.get('last_name', ''),
-                phone_number=validated_data.get('owner_phone', ''),
+                phone_number=norm_owner_phone,
                 role=UserRole.PHARMACY_OWNER,
                 city=validated_data['city'],
                 area=validated_data.get('area', ''),
@@ -449,6 +582,18 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
     """Payload to confirm password reset with uid, token, and new password."""
     uid = serializers.CharField(required=True)
     token = serializers.CharField(required=True)
+    new_password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
+    new_password_confirm = serializers.CharField(write_only=True, required=True)
+
+    def validate(self, attrs):
+        if attrs['new_password'] != attrs['new_password_confirm']:
+            raise serializers.ValidationError({"new_password_confirm": "Passwords do not match."})
+        return attrs
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """Payload for authenticated user password change."""
+    current_password = serializers.CharField(write_only=True, required=True)
     new_password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
     new_password_confirm = serializers.CharField(write_only=True, required=True)
 

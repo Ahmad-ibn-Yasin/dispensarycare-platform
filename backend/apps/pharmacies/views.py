@@ -6,13 +6,20 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from django.db.models import Q
+from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.http import urlsafe_base64_encode
+from django.utils.encoding import force_bytes
+import secrets
+import string
 from accounts.permissions import (
     IsSuperAdmin, 
     IsPharmacyOwner, 
     IsPharmacyStaff, 
     IsVerifiedPharmacy
 )
-from accounts.models import AuditLog
+from accounts.models import AuditLog, AccountStatus
+from accounts.email_service import send_staff_onboarding_email
 from .models import Pharmacy, PharmacyStatus, PharmacyEmployee, PharmacyRole
 from .serializers import (
     PharmacyDetailSerializer,
@@ -236,7 +243,7 @@ class PharmacyEmployeeListCreateView(APIView):
 
     def get(self, request):
         pharmacy = request.user.pharmacy
-        employees = PharmacyEmployee.objects.filter(pharmacy=pharmacy).select_related('user', 'role')
+        employees = PharmacyEmployee.objects.filter(pharmacy=pharmacy).exclude(account_status='DELETED').select_related('user', 'role')
         serializer = PharmacyEmployeeSerializer(employees, many=True)
         return Response(serializer.data)
 
@@ -245,18 +252,42 @@ class PharmacyEmployeeListCreateView(APIView):
         serializer = PharmacyEmployeeSerializer(data=request.data, context={'pharmacy': pharmacy})
         if serializer.is_valid():
             employee = serializer.save()
+            staff_user = employee.user
+            temp_password = getattr(employee, '_transient_temp_password', None)
+
+            frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+            if 'localhost' in frontend_url and request.get_host() and 'localhost' not in request.get_host() and '127.0.0.1' not in request.get_host():
+                frontend_url = f"{request.scheme}://{request.get_host()}".rstrip('/')
+            login_url = frontend_url
+            setup_url = None
+            if employee.can_change_password:
+                uid = urlsafe_base64_encode(force_bytes(staff_user.pk))
+                token = default_token_generator.make_token(staff_user)
+                setup_url = f"{frontend_url}/reset-password?uid={uid}&token={token}"
+
+            email_sent, email_msg = send_staff_onboarding_email(
+                recipient_email=staff_user.email,
+                staff_name=staff_user.first_name or staff_user.email,
+                pharmacy_name=pharmacy.name,
+                login_url=login_url,
+                setup_url=setup_url,
+                can_change_password=employee.can_change_password,
+            )
+
             AuditLog.log_action(
                 'EMPLOYEE_CREATED',
                 user=request.user,
                 pharmacy=pharmacy,
                 target_type='PharmacyEmployee',
                 target_id=employee.id,
-                details={'username': employee.user.username, 'role': employee.role_name}
+                details={'email': staff_user.email, 'role': employee.role_name, 'email_sent': email_sent}
             )
-            return Response(
-                PharmacyEmployeeSerializer(employee).data, 
-                status=status.HTTP_201_CREATED
-            )
+            res_data = PharmacyEmployeeSerializer(employee).data
+            res_data['temporary_password'] = temp_password
+            res_data['onboarding_email_sent'] = email_sent
+            if not email_sent:
+                res_data['onboarding_email_message'] = email_msg
+            return Response(res_data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -295,14 +326,141 @@ class PharmacyEmployeeDetailView(APIView):
         employee = self.get_object(pk, request.user.pharmacy)
         user = employee.user
         user.is_active = False
-        user.save()
+        user.account_status = AccountStatus.DEACTIVATED
+        user.save(update_fields=['is_active', 'account_status'])
         employee.is_active = False
-        employee.save()
+        employee.account_status = 'DEACTIVATED'
+        employee.save(update_fields=['is_active', 'account_status'])
         AuditLog.log_action('EMPLOYEE_DEACTIVATED', user=request.user, pharmacy=request.user.pharmacy, target_type='PharmacyEmployee', target_id=employee.id)
         return Response(
-            {"message": f"Employee '{user.username}' deactivated successfully."},
+            {"message": f"Employee '{user.email}' deactivated successfully."},
             status=status.HTTP_200_OK
         )
+
+
+class PharmacyEmployeeStatusView(APIView):
+    """
+    Allows a Pharmacy Owner to Activate, Deactivate, Reactivate, or safely Delete/Archive
+    a staff account while preserving all historical sales, orders, and audit records.
+    """
+    permission_classes = [permissions.IsAuthenticated, IsPharmacyOwner]
+
+    def post(self, request, pk):
+        employee = get_object_or_404(PharmacyEmployee, pk=pk, pharmacy=request.user.pharmacy)
+        user = employee.user
+        action = (request.data.get('action') or '').strip().upper()
+
+        if action in ('ACTIVATE', 'REACTIVATE'):
+            if employee.account_status == 'DELETED':
+                return Response({"detail": "Archived staff accounts cannot be reactivated."}, status=status.HTTP_400_BAD_REQUEST)
+            user.is_active = True
+            user.account_status = AccountStatus.PASSWORD_CHANGE_REQUIRED if employee.must_change_password else AccountStatus.ACTIVE
+            user.save(update_fields=['is_active', 'account_status'])
+            employee.is_active = True
+            employee.account_status = 'PASSWORD_CHANGE_REQUIRED' if employee.must_change_password else 'ACTIVE'
+            employee.save(update_fields=['is_active', 'account_status'])
+            AuditLog.log_action('EMPLOYEE_ACTIVATED', user=request.user, pharmacy=request.user.pharmacy, target_type='PharmacyEmployee', target_id=employee.id)
+            return Response({"message": f"Staff account for '{user.email}' is now active.", "employee": PharmacyEmployeeSerializer(employee).data})
+
+        elif action == 'DEACTIVATE':
+            user.is_active = False
+            user.account_status = AccountStatus.DEACTIVATED
+            user.save(update_fields=['is_active', 'account_status'])
+            employee.is_active = False
+            employee.account_status = 'DEACTIVATED'
+            employee.save(update_fields=['is_active', 'account_status'])
+            AuditLog.log_action('EMPLOYEE_DEACTIVATED', user=request.user, pharmacy=request.user.pharmacy, target_type='PharmacyEmployee', target_id=employee.id)
+            return Response({"message": f"Staff account for '{user.email}' has been deactivated.", "employee": PharmacyEmployeeSerializer(employee).data})
+
+        elif action == 'DELETE':
+            if not request.data.get('confirm', False):
+                return Response({"detail": "Please confirm staff account deletion."}, status=status.HTTP_400_BAD_REQUEST)
+            now = timezone.now()
+            user.is_active = False
+            user.account_status = AccountStatus.DELETED
+            user.deleted_at = now
+            user.save(update_fields=['is_active', 'account_status', 'deleted_at'])
+            employee.is_active = False
+            employee.account_status = 'DELETED'
+            employee.deleted_at = now
+            employee.save(update_fields=['is_active', 'account_status', 'deleted_at'])
+            AuditLog.log_action('EMPLOYEE_ARCHIVED', user=request.user, pharmacy=request.user.pharmacy, target_type='PharmacyEmployee', target_id=employee.id)
+            return Response({"message": f"Staff account for '{user.email}' has been safely archived."})
+
+        return Response({"detail": "Invalid action. Use ACTIVATE, DEACTIVATE, REACTIVATE, or DELETE."}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class PharmacyEmployeeResetPasswordView(APIView):
+    """
+    Allows a Pharmacy Owner to securely reset a staff member's credentials.
+    Generates a fresh random temporary password (never retrieves existing password)
+    and sends a secure password-setup link / instructions email.
+    """
+    permission_classes = [permissions.IsAuthenticated, IsPharmacyOwner]
+
+    def post(self, request, pk):
+        employee = get_object_or_404(PharmacyEmployee, pk=pk, pharmacy=request.user.pharmacy)
+        staff_user = employee.user
+
+        if employee.account_status == 'DELETED':
+            return Response({"detail": "Cannot reset password for an archived staff account."}, status=status.HTTP_400_BAD_REQUEST)
+
+        custom_temp = (request.data.get('temporary_password') or '').strip()
+        if custom_temp:
+            if len(custom_temp) < 8:
+                return Response({"detail": "Temporary password must be at least 8 characters."}, status=status.HTTP_400_BAD_REQUEST)
+            temp_password = custom_temp
+        else:
+            alphabet = string.ascii_letters + string.digits + '!@#$%'
+            temp_password = ''.join(secrets.choice(alphabet) for _ in range(12))
+
+        staff_user.set_password(temp_password)
+        if employee.can_change_password:
+            staff_user.account_status = AccountStatus.PASSWORD_CHANGE_REQUIRED
+            employee.must_change_password = True
+            employee.account_status = 'PASSWORD_CHANGE_REQUIRED'
+        else:
+            staff_user.account_status = AccountStatus.ACTIVE
+            employee.must_change_password = False
+            employee.account_status = 'ACTIVE'
+        staff_user.save(update_fields=['password', 'account_status'])
+        employee.save(update_fields=['must_change_password', 'account_status'])
+
+        frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+        if 'localhost' in frontend_url and request.get_host() and 'localhost' not in request.get_host() and '127.0.0.1' not in request.get_host():
+            frontend_url = f"{request.scheme}://{request.get_host()}".rstrip('/')
+        setup_url = None
+        if employee.can_change_password:
+            uid = urlsafe_base64_encode(force_bytes(staff_user.pk))
+            token = default_token_generator.make_token(staff_user)
+            setup_url = f"{frontend_url}/reset-password?uid={uid}&token={token}"
+
+        email_sent, email_msg = send_staff_onboarding_email(
+            recipient_email=staff_user.email,
+            staff_name=staff_user.first_name or staff_user.email,
+            pharmacy_name=request.user.pharmacy.name,
+            login_url=frontend_url,
+            setup_url=setup_url,
+            temporary_password_note="Your pharmacy owner initiated a password reset. Use your new temporary password or the setup link above to sign in.",
+            can_change_password=employee.can_change_password,
+        )
+
+        AuditLog.log_action(
+            'EMPLOYEE_PASSWORD_RESET',
+            user=request.user,
+            pharmacy=request.user.pharmacy,
+            target_type='PharmacyEmployee',
+            target_id=employee.id,
+            details={'email_sent': email_sent, 'can_change_password': employee.can_change_password}
+        )
+
+        return Response({
+            "message": f"Credentials reset for {staff_user.email}.",
+            "temporary_password": temp_password,
+            "email_sent": email_sent,
+            "email_message": email_msg,
+            "employee": PharmacyEmployeeSerializer(employee).data,
+        }, status=status.HTTP_200_OK)
 
 
 class PublicPharmacyListView(APIView):
