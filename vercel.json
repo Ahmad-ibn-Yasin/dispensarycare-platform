@@ -43,22 +43,16 @@
       }
     },
     {
-      "source": "/(.*\\..*)",
+      "source": "/site.webmanifest",
       "destination": {
         "service": "frontend"
-      }
-    },
-    {
-      "source": "/((?!api/|admin/|static/|assets/|.*\\..*).*)",
-      "destination": {
-        "service": "frontend",
-        "path": "/index.html"
       }
     },
     {
       "source": "/(.*)",
       "destination": {
-        "service": "frontend"
+        "service": "frontend",
+        "path": "/index.html"
       }
     }
   ]
