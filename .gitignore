@@ -29,3 +29,5 @@ Thumbs.db
 .env.*
 !.env.example
 **/.env
+TEST_ACCOUNTS.txt
+backups/
