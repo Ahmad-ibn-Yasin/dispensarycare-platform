@@ -38,6 +38,9 @@ const AppContent: React.FC = () => {
       if (window.location.search.includes('view=medicines') || window.location.search.includes('search=')) {
         return 'medicines';
       }
+      if (path !== '/') {
+        return 'not_found';
+      }
     }
     return 'home';
   });
@@ -231,6 +234,26 @@ const AppContent: React.FC = () => {
           <AboutPage
             onRegisterPharmacy={() => handleOpenRegistration('register_pharmacy')}
           />
+        );
+      case 'not_found':
+        return (
+          <div className="min-h-[calc(100vh-4.25rem)] flex items-center justify-center px-4 py-16 bg-[#F7FAF9]">
+            <div className="max-w-md w-full bg-white border border-[#E2E8F0] rounded-2xl shadow-sm p-8 text-center space-y-4">
+              <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#F0FDF8] text-[#159B72] text-2xl font-extrabold">
+                404
+              </div>
+              <h1 className="text-2xl font-extrabold text-[#172B35]">Page Not Found</h1>
+              <p className="text-sm text-[#64748B]">
+                The page you requested does not exist or may have been moved.
+              </p>
+              <button
+                onClick={() => handleNavigate('home')}
+                className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-sm font-semibold transition"
+              >
+                Back to Home
+              </button>
+            </div>
+          </div>
         );
       case 'home':
       default:
