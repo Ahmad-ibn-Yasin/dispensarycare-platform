@@ -3,7 +3,7 @@ from django.urls import reverse
 from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APIClient
-from accounts.models import UserRole, EmailOTP
+from accounts.models import UserRole, EmailOTP, PendingRegistration
 from accounts.otp_service import send_verification_otp
 from pharmacies.models import Pharmacy, PharmacyStatus
 
@@ -39,7 +39,7 @@ class AuthenticationAndSecurityTests(TestCase):
         response = self.client.get(reverse('health-check'))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['status'], 'online')
-        self.assertEqual(response.data['database'], 'ok')
+        self.assertEqual(response.data['database'], 'connected')
 
     def test_customer_registration_and_otp_verification_flow(self):
         """Verify customer registration generates OTP and subsequent verification produces JWT."""
@@ -57,11 +57,11 @@ class AuthenticationAndSecurityTests(TestCase):
         self.assertTrue(reg_res.data.get('requires_otp'))
         self.assertEqual(reg_res.data.get('email'), 'hamza.tariq@example.com')
 
-        # User is created but unverified
-        user = User.objects.get(email='hamza.tariq@example.com')
-        self.assertFalse(user.is_email_verified)
-        self.assertEqual(user.first_name, 'Hamza')
-        self.assertEqual(user.last_name, 'Tariq')
+        # PendingRegistration is created; permanent User is NOT created until OTP verification
+        pending = PendingRegistration.objects.get(email='hamza.tariq@example.com')
+        self.assertEqual(pending.first_name, 'Hamza')
+        self.assertEqual(pending.last_name, 'Tariq')
+        self.assertFalse(User.objects.filter(email='hamza.tariq@example.com').exists())
 
         # Find generated OTP
         otp_record = EmailOTP.objects.filter(email='hamza.tariq@example.com').first()
@@ -76,7 +76,7 @@ class AuthenticationAndSecurityTests(TestCase):
 
         # Reset OTP and create a known code for verification test
         EmailOTP.objects.filter(email='hamza.tariq@example.com').delete()
-        code, _ = EmailOTP.create_otp_for_email('hamza.tariq@example.com', user=user)
+        code, _ = EmailOTP.create_otp_for_email('hamza.tariq@example.com')
 
         verify_res = self.client.post(reverse('accounts:verify_otp'), {
             "email": "hamza.tariq@example.com",
@@ -86,8 +86,9 @@ class AuthenticationAndSecurityTests(TestCase):
         self.assertIn('tokens', verify_res.data)
         self.assertIn('access', verify_res.data['tokens'])
 
-        user.refresh_from_db()
+        user = User.objects.get(email='hamza.tariq@example.com')
         self.assertTrue(user.is_email_verified)
+        self.assertFalse(PendingRegistration.objects.filter(email='hamza.tariq@example.com').exists())
 
     def test_customer_registration_password_mismatch(self):
         """Verify password mismatch errors out."""
@@ -119,18 +120,29 @@ class AuthenticationAndSecurityTests(TestCase):
         }
         response = self.client.post(reverse('accounts:register_pharmacy'), payload)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertIn('tokens', response.data)
-        self.assertEqual(response.data['user']['role'], UserRole.PHARMACY_OWNER)
+        self.assertTrue(response.data.get('requires_otp'))
+        self.assertIn('pending_token', response.data)
         self.assertEqual(response.data['pharmacy']['verification_status'], PharmacyStatus.PENDING)
+        self.assertFalse(User.objects.filter(email='owner@newpharmacy.com').exists())
+
+        # Verify OTP -> creates owner user + PENDING pharmacy
+        code, _ = EmailOTP.create_otp_for_email('owner@newpharmacy.com')
+        verify_res = self.client.post(reverse('accounts:verify_otp'), {
+            "email": "owner@newpharmacy.com",
+            "otp": code
+        })
+        self.assertEqual(verify_res.status_code, status.HTTP_200_OK)
+        self.assertIn('tokens', verify_res.data)
+        self.assertEqual(verify_res.data['user']['role'], UserRole.PHARMACY_OWNER)
 
         pharmacy = Pharmacy.objects.get(license_number="DL-PK-2026-999")
         self.assertEqual(pharmacy.name, "Khyber Medicose")
         self.assertFalse(pharmacy.is_verified)
 
     def test_successful_login(self):
-        """Verify login returns valid access, refresh, role claims, and permissions."""
+        """Verify email-only login returns valid access, refresh, role claims, and permissions."""
         payload = {
-            "username": "customer_user",
+            "username": "customer@example.com",
             "password": "CustomerPassword123!"
         }
         response = self.client.post(reverse('accounts:login'), payload)
@@ -144,7 +156,7 @@ class AuthenticationAndSecurityTests(TestCase):
     def test_incorrect_password(self):
         """Verify login fails with invalid password."""
         payload = {
-            "username": "customer_user",
+            "username": "customer@example.com",
             "password": "WrongPassword!"
         }
         response = self.client.post(reverse('accounts:login'), payload)
@@ -153,7 +165,7 @@ class AuthenticationAndSecurityTests(TestCase):
     def test_token_refresh(self):
         """Verify token refresh yields new access token."""
         login_res = self.client.post(reverse('accounts:login'), {
-            "username": "customer_user",
+            "username": "customer@example.com",
             "password": "CustomerPassword123!"
         })
         refresh_token = login_res.data['refresh']
@@ -244,8 +256,18 @@ class EmailAndPasswordRecoveryTests(TestCase):
             self.assertIn('DispensaryCare', mail.outbox[0].subject)
             self.assertEqual(len(mail.outbox[0].alternatives), 1)  # HTML alternative present
 
+            self.assertFalse(User.objects.filter(email='new_pharm@example.com').exists())
+            self.assertTrue(PendingRegistration.objects.filter(email='new_pharm@example.com').exists())
+
+            code, _ = EmailOTP.create_otp_for_email('new_pharm@example.com')
+            verify_res = self.client.post(reverse('accounts:verify_otp'), {
+                "email": "new_pharm@example.com",
+                "otp": code
+            })
+            self.assertEqual(verify_res.status_code, status.HTTP_200_OK)
+
             user = User.objects.get(email='new_pharm@example.com')
-            self.assertFalse(user.is_email_verified)
+            self.assertTrue(user.is_email_verified)
             pharmacy = Pharmacy.objects.get(owner=user)
             self.assertEqual(pharmacy.verification_status, PharmacyStatus.PENDING)
 
@@ -314,9 +336,9 @@ class EmailAndPasswordRecoveryTests(TestCase):
             })
             self.assertEqual(res_reuse.status_code, status.HTTP_400_BAD_REQUEST)
 
-            # 7. Customer can now log in with new password
+            # 7. Customer can now log in with email and new password
             login_res = self.client.post(reverse('accounts:login'), {
-                "username": "cust_recover",
+                "username": "cust_recover@example.com",
                 "password": "BrandNewPassword456!"
             })
             self.assertEqual(login_res.status_code, status.HTTP_200_OK)

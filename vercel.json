@@ -55,5 +55,11 @@
         "path": "/index.html"
       }
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/auth/cron/cleanup-expired-registrations/",
+      "schedule": "0 3 * * *"
+    }
   ]
 }

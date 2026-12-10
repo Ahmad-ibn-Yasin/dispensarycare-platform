@@ -9,9 +9,16 @@ import { AuthStackParamList, LoginScreen } from '../screens/LoginScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { Phase1ShellScreen } from '../screens/RoleShellScreens';
+import { CustomerHomeScreen } from '../screens/customer/CustomerHomeScreen';
+import { MedicineSearchScreen } from '../screens/customer/MedicineSearchScreen';
+import { MedicineDetailScreen } from '../screens/customer/MedicineDetailScreen';
+import { CartCheckoutScreen } from '../screens/customer/CartCheckoutScreen';
+import { CustomerOrdersScreen } from '../screens/customer/CustomerOrdersScreen';
+import { CustomerProfileScreen } from '../screens/customer/CustomerProfileScreen';
 import { COLORS } from '../theme/tokens';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
+const CustomerStack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 const AuthNavigator: React.FC = () => (
@@ -22,7 +29,7 @@ const AuthNavigator: React.FC = () => (
   </AuthStack.Navigator>
 );
 
-const CustomerNavigator: React.FC = () => (
+const CustomerTabs: React.FC = () => (
   <Tab.Navigator
     screenOptions={{
       headerShown: false,
@@ -33,61 +40,41 @@ const CustomerNavigator: React.FC = () => (
   >
     <Tab.Screen
       name="Home"
+      component={CustomerHomeScreen}
       options={{
         tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} />,
       }}
-    >
-      {() => (
-        <Phase1ShellScreen
-          title="Customer Marketplace"
-          subtitle="Browse medicines & verified pharmacies"
-          icon="medkit-outline"
-        />
-      )}
-    </Tab.Screen>
+    />
     <Tab.Screen
       name="Search"
+      component={MedicineSearchScreen}
       options={{
         tabBarIcon: ({ color, size }) => <Ionicons name="search-outline" size={size} color={color} />,
       }}
-    >
-      {() => (
-        <Phase1ShellScreen
-          title="Find Medicines"
-          subtitle="Compare prices across nearby pharmacies"
-          icon="search-outline"
-        />
-      )}
-    </Tab.Screen>
+    />
     <Tab.Screen
       name="Orders"
+      component={CustomerOrdersScreen}
       options={{
         tabBarIcon: ({ color, size }) => <Ionicons name="receipt-outline" size={size} color={color} />,
       }}
-    >
-      {() => (
-        <Phase1ShellScreen
-          title="My Orders"
-          subtitle="Track pickup and Cash on Delivery orders"
-          icon="receipt-outline"
-        />
-      )}
-    </Tab.Screen>
+    />
     <Tab.Screen
       name="Profile"
+      component={CustomerProfileScreen}
       options={{
         tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color} />,
       }}
-    >
-      {() => (
-        <Phase1ShellScreen
-          title="Customer Profile"
-          subtitle="Manage your DispensaryCare account"
-          icon="person-outline"
-        />
-      )}
-    </Tab.Screen>
+    />
   </Tab.Navigator>
+);
+
+const CustomerNavigator: React.FC = () => (
+  <CustomerStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+    <CustomerStack.Screen name="CustomerTabs" component={CustomerTabs} />
+    <CustomerStack.Screen name="MedicineDetail" component={MedicineDetailScreen} />
+    <CustomerStack.Screen name="CartCheckout" component={CartCheckoutScreen} />
+  </CustomerStack.Navigator>
 );
 
 const PharmacyNavigator: React.FC = () => {
@@ -192,60 +179,6 @@ const PharmacyNavigator: React.FC = () => {
   );
 };
 
-const SuperAdminNavigator: React.FC = () => (
-  <Tab.Navigator
-    screenOptions={{
-      headerShown: false,
-      tabBarActiveTintColor: COLORS.primary,
-      tabBarInactiveTintColor: COLORS.textSecondary,
-      tabBarStyle: styles.tabBar,
-    }}
-  >
-    <Tab.Screen
-      name="Overview"
-      options={{
-        tabBarIcon: ({ color, size }) => <Ionicons name="analytics-outline" size={size} color={color} />,
-      }}
-    >
-      {() => (
-        <Phase1ShellScreen
-          title="Platform Overview"
-          subtitle="DispensaryCare Super Admin governance"
-          icon="shield-checkmark-outline"
-        />
-      )}
-    </Tab.Screen>
-    <Tab.Screen
-      name="Pharmacies"
-      options={{
-        tabBarIcon: ({ color, size }) => <Ionicons name="business-outline" size={size} color={color} />,
-      }}
-    >
-      {() => (
-        <Phase1ShellScreen
-          title="Pharmacy Approvals"
-          subtitle="Review pharmacy license applications"
-          icon="business-outline"
-        />
-      )}
-    </Tab.Screen>
-    <Tab.Screen
-      name="Users"
-      options={{
-        tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" size={size} color={color} />,
-      }}
-    >
-      {() => (
-        <Phase1ShellScreen
-          title="User Governance"
-          subtitle="Customer moderation & audit logs"
-          icon="people-outline"
-        />
-      )}
-    </Tab.Screen>
-  </Tab.Navigator>
-);
-
 export const RootNavigator: React.FC = () => {
   const { user, isAuthenticated, isInitializing } = useAuth();
 
@@ -257,12 +190,15 @@ export const RootNavigator: React.FC = () => {
     );
   }
 
+  const isAllowedMobileRole =
+    user?.role === 'CUSTOMER' ||
+    user?.role === 'PHARMACY_OWNER' ||
+    user?.role === 'PHARMACY_EMPLOYEE';
+
   return (
     <NavigationContainer>
-      {!isAuthenticated || !user ? (
+      {!isAuthenticated || !user || !isAllowedMobileRole ? (
         <AuthNavigator />
-      ) : user.role === 'SUPERADMIN' ? (
-        <SuperAdminNavigator />
       ) : user.role === 'PHARMACY_OWNER' || user.role === 'PHARMACY_EMPLOYEE' ? (
         <PharmacyNavigator />
       ) : (

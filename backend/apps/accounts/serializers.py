@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.db.models import Q
@@ -8,6 +9,7 @@ from accounts.models import (
     UserRole,
     AccountStatus,
     AuditLog,
+    PendingRegistration,
     normalize_email_address,
     normalize_phone_number,
 )
@@ -50,13 +52,27 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         return token
 
+    email = serializers.EmailField(required=False, write_only=True)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Allow callers to send either {email, password} or {username: email, password}
+        if 'username' in self.fields:
+            self.fields['username'].required = False
+
     def validate(self, attrs):
-        identifier = (attrs.get('username') or '').strip()
-        matched_user = None
-        if identifier:
-            matched_user = User.objects.filter(
-                Q(username__iexact=identifier) | Q(email__iexact=identifier)
-            ).first()
+        raw_identifier = (attrs.get('email') or attrs.get('username') or '').strip()
+        if not raw_identifier:
+            raise serializers.ValidationError(
+                {"detail": "Please enter your registered email address and password."}
+            )
+        if '@' not in raw_identifier:
+            raise serializers.ValidationError(
+                {"detail": "Please sign in using your registered email address and password."}
+            )
+
+        clean_email = normalize_email_address(raw_identifier)
+        matched_user = User.objects.filter(email__iexact=clean_email).first()
 
         if matched_user:
             if matched_user.account_status in (AccountStatus.DELETED, AccountStatus.DEACTIVATED) or not matched_user.is_active:
@@ -66,6 +82,10 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             if matched_user.is_suspended:
                 raise serializers.ValidationError(
                     {"detail": matched_user.suspension_reason or "This account has been suspended by the platform administrator."}
+                )
+            if not matched_user.is_email_verified:
+                raise serializers.ValidationError(
+                    {"detail": "Please verify your email address via OTP before signing in."}
                 )
             if matched_user.is_pharmacy_employee:
                 emp_profile = getattr(matched_user, 'employee_profile', None)
@@ -78,7 +98,10 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                         {"detail": "Your associated pharmacy is currently inactive."}
                     )
             attrs['username'] = matched_user.username
+        else:
+            attrs['username'] = clean_email
 
+        attrs.pop('email', None)
         data = super().validate(attrs)
         user = self.user
 
@@ -307,11 +330,11 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return p.verification_status if p else None
 
 
-class CustomerRegisterSerializer(serializers.ModelSerializer):
+class CustomerRegisterSerializer(serializers.Serializer):
     """
     Registration serializer for Retail Customers.
-    Enforces compulsory fields: Full Name, Email, Phone Number, City, and Password confirmation.
-    Triggers automatic email OTP generation upon submission.
+    Creates/updates a temporary PendingRegistration and sends a 5-minute email OTP.
+    Permanent User records are created ONLY after successful OTP verification.
     """
     full_name = serializers.CharField(write_only=True, required=True, min_length=2)
     email = serializers.EmailField(required=True)
@@ -321,108 +344,80 @@ class CustomerRegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
     password_confirm = serializers.CharField(write_only=True, required=True)
 
-    class Meta:
-        model = User
-        fields = ['full_name', 'email', 'phone_number', 'city', 'area', 'password', 'password_confirm']
-
     def validate_email(self, value):
+        PendingRegistration.cleanup_expired()
         clean_email = normalize_email_address(value)
-        existing = User.objects.filter(email__iexact=clean_email).first()
-        if existing:
-            if existing.is_email_verified or existing.role != UserRole.CUSTOMER:
-                raise serializers.ValidationError("An account with this email address already exists. Please sign in.")
-            self._existing_unverified_user = existing
-        else:
-            self._existing_unverified_user = None
+        if User.objects.filter(email__iexact=clean_email).exists():
+            raise serializers.ValidationError("An account with this email address already exists. Please sign in.")
         return clean_email
 
     def validate_phone_number(self, value):
         norm_phone = normalize_phone_number(value)
         if not norm_phone or len(norm_phone) < 7:
             raise serializers.ValidationError("Please provide a valid contact phone number.")
-        existing_phone_user = User.objects.filter(phone_number=norm_phone).first()
-        if existing_phone_user:
-            # Allow only if it belongs to the same unverified customer recovering registration
-            unverified_user = getattr(self, '_existing_unverified_user', None)
-            if not unverified_user or existing_phone_user.id != unverified_user.id:
-                raise serializers.ValidationError("This contact number is already registered with another account.")
+        if User.objects.filter(phone_number=norm_phone).exists():
+            raise serializers.ValidationError("This contact number is already registered with another account.")
         return norm_phone
 
     def validate(self, attrs):
         if attrs['password'] != attrs['password_confirm']:
             raise serializers.ValidationError({"password_confirm": "Passwords do not match."})
-        # Re-check phone against resolved unverified user if email was validated after phone
-        norm_phone = attrs.get('phone_number')
-        unverified_user = getattr(self, '_existing_unverified_user', None)
-        if norm_phone:
-            qs = User.objects.filter(phone_number=norm_phone)
-            if unverified_user:
-                qs = qs.exclude(id=unverified_user.id)
-            if qs.exists():
-                raise serializers.ValidationError({"phone_number": "This contact number is already registered with another account."})
         return attrs
 
     def create(self, validated_data):
-        validated_data.pop('password_confirm')
-        full_name = validated_data.pop('full_name').strip()
-        password = validated_data.pop('password')
+        full_name = validated_data['full_name'].strip()
+        password = validated_data['password']
         email = validated_data['email'].strip().lower()
 
-        # Split full name into first & last name
         name_parts = full_name.split(' ', 1)
         first_name = name_parts[0]
         last_name = name_parts[1] if len(name_parts) > 1 else ''
 
-        existing_unverified = getattr(self, '_existing_unverified_user', None)
-        if existing_unverified:
-            user = existing_unverified
-            user.first_name = first_name
-            user.last_name = last_name
-            user.phone_number = validated_data['phone_number']
-            user.city = validated_data['city']
-            user.area = validated_data.get('area', '')
-            user.is_active = True
-            user.set_password(password)
-            user.save()
-        else:
-            # Generate a unique username derived from email prefix
-            base_username = email.split('@')[0]
-            username = base_username
-            counter = 1
-            while User.objects.filter(username=username).exists():
-                username = f"{base_username}_{counter}"
-                counter += 1
+        existing_pending = PendingRegistration.objects.filter(
+            email__iexact=email
+        ).order_by('-created_at').first()
 
-            user = User(
-                username=username,
+        if existing_pending:
+            pending = existing_pending
+            pending.role = UserRole.CUSTOMER
+            pending.first_name = first_name
+            pending.last_name = last_name
+            pending.phone_number = validated_data['phone_number']
+            pending.city = validated_data['city']
+            pending.area = validated_data.get('area', '')
+            pending.password_hash = make_password(password)
+            pending.expires_at = PendingRegistration.default_expiry()
+            pending.save()
+        else:
+            pending = PendingRegistration.objects.create(
+                role=UserRole.CUSTOMER,
                 email=email,
                 first_name=first_name,
                 last_name=last_name,
                 phone_number=validated_data['phone_number'],
                 city=validated_data['city'],
                 area=validated_data.get('area', ''),
-                role=UserRole.CUSTOMER,
-                is_email_verified=False,
-                is_active=True
+                password_hash=make_password(password),
+                expires_at=PendingRegistration.default_expiry(),
             )
-            user.set_password(password)
-            user.save()
 
-        # Generate and dispatch initial registration OTP
-        email_sent, email_msg, _cooldown = send_verification_otp(
-            user.email, purpose='REGISTRATION', user=user, is_resend=bool(existing_unverified)
+        email_sent, email_msg, cooldown = send_verification_otp(
+            pending.email,
+            purpose='REGISTRATION',
+            is_resend=bool(existing_pending),
+            recipient_name=first_name,
         )
-        user._email_sent = email_sent
-        user._email_message = email_msg
+        pending._email_sent = email_sent
+        pending._email_message = email_msg
+        pending._cooldown_seconds = cooldown
 
         AuditLog.log_action(
-            action='CUSTOMER_REGISTERED',
-            user=user,
-            target_type='User',
-            target_id=user.id,
-            details={'email': user.email, 'city': user.city}
+            action='CUSTOMER_PENDING_REGISTERED',
+            target_type='PendingRegistration',
+            target_id=str(pending.registration_token),
+            details={'email': pending.email, 'city': pending.city}
         )
-        return user
+        return pending
 
 
 class VerifyOTPSerializer(serializers.Serializer):
@@ -430,6 +425,19 @@ class VerifyOTPSerializer(serializers.Serializer):
     email = serializers.EmailField(required=True)
     otp = serializers.CharField(required=True, min_length=4, max_length=10)
     purpose = serializers.CharField(required=False, default='REGISTRATION')
+
+
+class UpdatePendingEmailSerializer(serializers.Serializer):
+    """Allows a user to correct a mistakenly entered email during pending registration."""
+    pending_token = serializers.UUIDField(required=True)
+    new_email = serializers.EmailField(required=True)
+
+    def validate_new_email(self, value):
+        PendingRegistration.cleanup_expired()
+        clean_email = normalize_email_address(value)
+        if User.objects.filter(email__iexact=clean_email).exists():
+            raise serializers.ValidationError("An account with this email address already exists. Please sign in.")
+        return clean_email
 
 
 class ResendOTPSerializer(serializers.Serializer):
@@ -451,8 +459,8 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
     Atomic registration serializer for Pharmacy Owners and their initial Pharmacy record.
     Accepts user details, pharmacy profile info, and optional license file upload.
     """
-    # User fields
-    username = serializers.CharField(max_length=150)
+    # User fields (username optional; email+password is the unified login)
+    username = serializers.CharField(max_length=150, required=False, allow_blank=True, default='')
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, validators=[validate_password])
     password_confirm = serializers.CharField(write_only=True)
@@ -475,11 +483,13 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
     closing_time = serializers.TimeField(default='23:00:00')
 
     def validate_username(self, value):
-        if User.objects.filter(username__iexact=value).exists():
+        clean_un = (value or '').strip()
+        if clean_un and User.objects.filter(username__iexact=clean_un).exists():
             raise serializers.ValidationError("A user with this username already exists.")
-        return value
+        return clean_un
 
     def validate_email(self, value):
+        PendingRegistration.cleanup_expired()
         clean_email = normalize_email_address(value)
         if User.objects.filter(email__iexact=clean_email).exists():
             raise serializers.ValidationError("An account with this email address is already registered.")
@@ -508,64 +518,72 @@ class PharmacyOwnerRegisterSerializer(serializers.Serializer):
         return attrs
 
     def create(self, validated_data):
-        with transaction.atomic():
-            # 1. Create User
-            owner_phone = validated_data.get('owner_phone') or validated_data.get('store_phone')
-            norm_owner_phone = normalize_phone_number(owner_phone)
-            if norm_owner_phone and User.objects.filter(phone_number=norm_owner_phone).exists():
-                raise serializers.ValidationError({"store_phone": "This contact number is already registered with another account."})
+        owner_phone = validated_data.get('owner_phone') or validated_data.get('store_phone')
+        norm_owner_phone = normalize_phone_number(owner_phone)
+        if norm_owner_phone and User.objects.filter(phone_number=norm_owner_phone).exists():
+            raise serializers.ValidationError({"store_phone": "This contact number is already registered with another account."})
 
-            user = User(
-                username=validated_data['username'],
-                email=validated_data['email'],
+        clean_email = validated_data['email'].strip().lower()
+        existing_pending = PendingRegistration.objects.filter(email__iexact=clean_email).order_by('-created_at').first()
+
+        pharmacy_payload = {
+            'preferred_username': (validated_data.get('username') or '').strip(),
+            'pharmacy_name': validated_data['pharmacy_name'],
+            'license_number': validated_data['license_number'],
+            'pharmacy_phone': validated_data['store_phone'],
+            'store_email': validated_data.get('store_email') or clean_email,
+            'pharmacy_address': validated_data['address'],
+            'pharmacy_city': validated_data['city'],
+            'pharmacy_area': validated_data.get('area', ''),
+            'latitude': str(validated_data['latitude']) if validated_data.get('latitude') is not None else None,
+            'longitude': str(validated_data['longitude']) if validated_data.get('longitude') is not None else None,
+            'opening_time': str(validated_data.get('opening_time', '08:00:00')),
+            'closing_time': str(validated_data.get('closing_time', '23:00:00')),
+        }
+
+        if existing_pending:
+            pending = existing_pending
+            pending.role = UserRole.PHARMACY_OWNER
+            pending.first_name = validated_data.get('first_name', '')
+            pending.last_name = validated_data.get('last_name', '')
+            pending.phone_number = norm_owner_phone
+            pending.city = validated_data['city']
+            pending.area = validated_data.get('area', '')
+            pending.password_hash = make_password(validated_data['password'])
+            pending.pharmacy_payload = pharmacy_payload
+            pending.expires_at = PendingRegistration.default_expiry()
+            pending.save()
+        else:
+            pending = PendingRegistration.objects.create(
+                role=UserRole.PHARMACY_OWNER,
+                email=clean_email,
                 first_name=validated_data.get('first_name', ''),
                 last_name=validated_data.get('last_name', ''),
                 phone_number=norm_owner_phone,
-                role=UserRole.PHARMACY_OWNER,
                 city=validated_data['city'],
                 area=validated_data.get('area', ''),
-                address=validated_data['address'],
-                latitude=validated_data.get('latitude'),
-                longitude=validated_data.get('longitude'),
-                is_email_verified=False,  # Email OTP verified separately; pharmacy approval remains PENDING until Super Admin review
-            )
-            user.set_password(validated_data['password'])
-            user.save()
-
-            # 2. Create Pharmacy record (Pending verification)
-            pharmacy = Pharmacy.objects.create(
-                owner=user,
-                name=validated_data['pharmacy_name'],
-                license_number=validated_data['license_number'],
-                license_document=validated_data.get('license_document'),
-                phone_number=validated_data['store_phone'],
-                email=validated_data.get('store_email') or user.email,
-                address=validated_data['address'],
-                city=validated_data['city'],
-                area=validated_data.get('area', ''),
-                latitude=validated_data.get('latitude'),
-                longitude=validated_data.get('longitude'),
-                opening_time=validated_data.get('opening_time', '08:00:00'),
-                closing_time=validated_data.get('closing_time', '23:00:00'),
-                verification_status=PharmacyStatus.PENDING,
+                password_hash=make_password(validated_data['password']),
+                pharmacy_payload=pharmacy_payload,
+                expires_at=PendingRegistration.default_expiry(),
             )
 
-            AuditLog.log_action(
-                action='PHARMACY_REGISTERED',
-                user=user,
-                pharmacy=pharmacy,
-                target_type='Pharmacy',
-                target_id=pharmacy.id,
-                details={'license_number': pharmacy.license_number, 'city': pharmacy.city}
-            )
-
-        # Send verification OTP after transaction commits
-        email_sent, email_msg, _cooldown = send_verification_otp(
-            user.email, purpose='REGISTRATION', user=user, is_resend=False
+        email_sent, email_msg, cooldown = send_verification_otp(
+            pending.email,
+            purpose='REGISTRATION',
+            is_resend=bool(existing_pending),
+            recipient_name=pending.first_name or validated_data['pharmacy_name'],
         )
-        user._email_sent = email_sent
-        user._email_message = email_msg
-        return user
+        pending._email_sent = email_sent
+        pending._email_message = email_msg
+        pending._cooldown_seconds = cooldown
+
+        AuditLog.log_action(
+            action='PHARMACY_PENDING_REGISTERED',
+            target_type='PendingRegistration',
+            target_id=str(pending.registration_token),
+            details={'email': pending.email, 'license_number': pharmacy_payload['license_number'], 'city': pending.city}
+        )
+        return pending
 
 
 class PasswordResetRequestSerializer(serializers.Serializer):

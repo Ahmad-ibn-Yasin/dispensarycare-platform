@@ -36,7 +36,7 @@ export const PharmacyLogin: React.FC<PharmacyLoginProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier || !password) {
-      setError('Please enter your username or email and your password.');
+      setError('Please enter your registered email address and password.');
       return;
     }
 

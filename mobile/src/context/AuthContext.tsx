@@ -5,9 +5,11 @@ import mobileApiClient, {
 } from '../api/client';
 import {
   clearAuthSession,
+  clearPendingRegistration,
   getAccessToken,
   getStoredUserProfile,
   saveAuthSession,
+  savePendingRegistration,
   saveUserProfile,
 } from '../services/authStorage';
 import {
@@ -18,7 +20,10 @@ import {
   VerifyOTPResponse,
 } from '../types';
 
-export type LoginPortalScope = 'CUSTOMER' | 'PHARMACY' | 'SUPERADMIN';
+export type LoginPortalScope = 'CUSTOMER' | 'PHARMACY';
+
+const SUPERADMIN_MOBILE_BLOCK_MSG =
+  'Super Admin access is available exclusively on the DispensaryCare web portal.';
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -28,7 +33,10 @@ interface AuthContextValue {
   registerCustomer: (payload: CustomerRegisterPayload) => Promise<RegisterCustomerResponse>;
   verifyOtp: (email: string, otp: string) => Promise<VerifyOTPResponse>;
   resendOtp: (email: string) => Promise<{ message: string; cooldown_seconds: number }>;
+  updatePendingEmail: (pendingToken: string, newEmail: string) => Promise<{ message: string; email: string; cooldown_seconds: number }>;
   requestPasswordReset: (email: string) => Promise<string>;
+  updateProfile: (payload: Partial<Pick<UserProfile, 'first_name' | 'last_name' | 'phone_number' | 'city' | 'area' | 'address'>>) => Promise<UserProfile>;
+  changePassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<string>;
   refreshProfile: () => Promise<UserProfile | null>;
   signOut: () => Promise<void>;
 }
@@ -61,11 +69,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           getStoredUserProfile(),
         ]);
 
+        if (storedUser?.role === 'SUPERADMIN') {
+          await clearAuthSession();
+          if (active) setUser(null);
+          return;
+        }
+
         if (token && storedUser && active) {
           setUser(storedUser);
           try {
             const res = await mobileApiClient.get<UserProfile>('/auth/profile/');
             if (active && res.data) {
+              if (res.data.role === 'SUPERADMIN') {
+                await clearAuthSession();
+                setUser(null);
+                return;
+              }
               setUser(res.data);
               await saveUserProfile(res.data);
             }
@@ -94,9 +113,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const loggedUser = res.data.user;
 
+      if (loggedUser.role === 'SUPERADMIN') {
+        await clearAuthSession();
+        throw new Error(SUPERADMIN_MOBILE_BLOCK_MSG);
+      }
+
       if (scope === 'CUSTOMER' && loggedUser.role !== 'CUSTOMER') {
         throw new Error(
-          'This login is for customers only. Please switch to the Pharmacy & Staff tab.'
+          'This login is for customers only. Please switch to the Pharmacy tab.'
         );
       }
       if (
@@ -106,11 +130,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ) {
         throw new Error(
           'This login is reserved for pharmacy owners and staff accounts.'
-        );
-      }
-      if (scope === 'SUPERADMIN' && loggedUser.role !== 'SUPERADMIN') {
-        throw new Error(
-          'Access denied. Only platform Super Admin accounts can sign in here.'
         );
       }
 
@@ -130,6 +149,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         '/auth/register/customer/',
         payload
       );
+      if (res.data.pending_token) {
+        await savePendingRegistration({
+          email: res.data.email,
+          pending_token: res.data.pending_token,
+        });
+      }
       return res.data;
     },
     []
@@ -143,6 +168,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         purpose: 'REGISTRATION',
       });
       if (res.data.verified && res.data.tokens && res.data.user) {
+        if (res.data.user.role === 'SUPERADMIN') {
+          await clearAuthSession();
+          throw new Error(SUPERADMIN_MOBILE_BLOCK_MSG);
+        }
+        await clearPendingRegistration();
         await saveAuthSession(res.data.tokens, res.data.user);
         setUser(res.data.user);
       }
@@ -165,6 +195,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
+  const updatePendingEmail = useCallback(
+    async (pendingToken: string, newEmail: string) => {
+      const res = await mobileApiClient.post<{
+        message: string;
+        email: string;
+        pending_token: string;
+        cooldown_seconds: number;
+      }>('/auth/register/update-email/', {
+        pending_token: pendingToken,
+        new_email: newEmail.trim().toLowerCase(),
+      });
+      await savePendingRegistration({
+        email: res.data.email,
+        pending_token: res.data.pending_token || pendingToken,
+      });
+      return res.data;
+    },
+    []
+  );
+
   const requestPasswordReset = useCallback(async (email: string): Promise<string> => {
     try {
       const res = await mobileApiClient.post<{ message?: string }>(
@@ -180,9 +230,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const updateProfile = useCallback(
+    async (
+      payload: Partial<
+        Pick<UserProfile, 'first_name' | 'last_name' | 'phone_number' | 'city' | 'area' | 'address'>
+      >
+    ): Promise<UserProfile> => {
+      const res = await mobileApiClient.patch<UserProfile>('/auth/profile/', payload);
+      setUser(res.data);
+      await saveUserProfile(res.data);
+      return res.data;
+    },
+    []
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<string> => {
+      const res = await mobileApiClient.post<{ message?: string }>('/auth/change-password/', {
+        current_password: currentPassword,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      });
+      return res.data.message || 'Password updated successfully.';
+    },
+    []
+  );
+
   const refreshProfile = useCallback(async (): Promise<UserProfile | null> => {
     try {
       const res = await mobileApiClient.get<UserProfile>('/auth/profile/');
+      if (res.data.role === 'SUPERADMIN') {
+        await clearAuthSession();
+        setUser(null);
+        return null;
+      }
       setUser(res.data);
       await saveUserProfile(res.data);
       return res.data;
@@ -201,7 +282,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerCustomer,
         verifyOtp,
         resendOtp,
+        updatePendingEmail,
         requestPasswordReset,
+        updateProfile,
+        changePassword,
         refreshProfile,
         signOut,
       }}

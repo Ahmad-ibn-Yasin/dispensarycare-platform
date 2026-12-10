@@ -32,7 +32,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier || !password) {
-      setError('Please enter your administrator username or email and password.');
+      setError('Please enter your administrator email address and password.');
       return;
     }
 
@@ -118,18 +118,18 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-[#172B35] mb-1.5">
-                Admin Username or Email
+                Admin Email Address
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                   <UserIcon className="w-4 h-4" />
                 </div>
                 <input
-                  type="text"
+                  type="email"
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="Enter administrator username"
+                  placeholder="dispensarycare@gmail.com"
                   className="input-base"
                 />
               </div>

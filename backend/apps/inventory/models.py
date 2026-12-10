@@ -79,8 +79,8 @@ class Medicine(models.Model):
 
     @property
     def total_available_stock(self):
-        """Calculates live available stock across all active non-expired batches."""
-        return sum(batch.available_stock for batch in self.batches.filter(is_active=True))
+        """Calculates live available stock across all active batches using prefetched cache when available."""
+        return sum(batch.available_stock for batch in self.batches.all() if batch.is_active)
 
 
 class MedicineBatch(models.Model):

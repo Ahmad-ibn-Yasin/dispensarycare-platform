@@ -13,8 +13,9 @@ Backend/venv/
 # Node
 node_modules/
 npm-debug.log*
-# Vite / build output
+# Vite / Expo build output
 frontend/dist/
+mobile/dist/
 # Media uploads (runtime)
 media/
 # Static files (collected)

@@ -1,3 +1,5 @@
+import hmac
+import os
 from rest_framework import status, permissions, generics
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -13,7 +15,7 @@ from django.conf import settings
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.db.models import Count, Sum, Q
-from accounts.models import UserRole, AccountStatus, AuditLog
+from accounts.models import UserRole, AccountStatus, AuditLog, PendingRegistration
 from accounts.serializers import (
     CustomTokenObtainPairSerializer,
     UserProfileSerializer,
@@ -21,6 +23,7 @@ from accounts.serializers import (
     PharmacyOwnerRegisterSerializer,
     VerifyOTPSerializer,
     ResendOTPSerializer,
+    UpdatePendingEmailSerializer,
     GoogleAuthSerializer,
     AuditLogSerializer,
     PasswordResetRequestSerializer,
@@ -51,24 +54,27 @@ class RegisterCustomerView(APIView):
     Automatically generates and emails a 6-digit OTP for email verification.
     """
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request):
         serializer = CustomerRegisterSerializer(data=request.data)
         if serializer.is_valid():
-            user = serializer.save()
-            email_sent = getattr(user, '_email_sent', True)
-            email_msg = getattr(user, '_email_message', '')
+            pending = serializer.save()
+            email_sent = getattr(pending, '_email_sent', True)
+            email_msg = getattr(pending, '_email_message', '')
+            cooldown = getattr(pending, '_cooldown_seconds', 60)
             return Response({
                 "message": (
-                    "Registration initiated. A 6-digit verification code has been sent to your email."
+                    "Registration initiated. A 6-digit verification code has been sent to your email (valid for 5 minutes)."
                     if email_sent
-                    else f"Account created, but we could not send the verification email yet. {email_msg}"
+                    else f"Registration saved temporarily, but we could not send the verification email yet. {email_msg}"
                 ),
-                "email": user.email,
+                "email": pending.email,
+                "pending_token": str(pending.registration_token),
                 "requires_otp": True,
                 "email_sent": email_sent,
-                "user_id": user.id,
+                "cooldown_seconds": cooldown,
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -79,6 +85,7 @@ class VerifyOTPView(APIView):
     Activates verified status and returns JWT tokens upon success.
     """
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         serializer = VerifyOTPSerializer(data=request.data)
@@ -117,6 +124,7 @@ class ResendOTPView(APIView):
     Endpoint to resend verification OTP with enforced cooldown and hourly anti-abuse limits.
     """
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         serializer = ResendOTPSerializer(data=request.data)
@@ -126,8 +134,18 @@ class ResendOTPView(APIView):
         email = serializer.validated_data['email']
         purpose = serializer.validated_data.get('purpose', 'REGISTRATION')
 
+        PendingRegistration.cleanup_expired()
         user = User.objects.filter(email__iexact=email).first()
-        success, msg, cooldown = send_verification_otp(email, purpose=purpose, user=user, is_resend=True)
+        pending = PendingRegistration.objects.filter(email__iexact=email).order_by('-created_at').first()
+        if not user and not pending and purpose == 'REGISTRATION':
+            return Response({
+                "detail": "No active or pending registration was found for this email. It may have expired after 24 hours—please register again."
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        recipient_name = (pending.first_name if pending else '') or ((user.first_name or user.username) if user else '')
+        success, msg, cooldown = send_verification_otp(
+            email, purpose=purpose, user=user, is_resend=True, recipient_name=recipient_name
+        )
 
         if not success:
             return Response({
@@ -141,12 +159,99 @@ class ResendOTPView(APIView):
         }, status=status.HTTP_200_OK)
 
 
+class UpdatePendingEmailView(APIView):
+    """
+    Allows a user to correct a mistakenly entered email on an active PendingRegistration
+    and dispatches a fresh 6-digit OTP to the corrected email address.
+    """
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        serializer = UpdatePendingEmailSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        token = serializer.validated_data['pending_token']
+        new_email = serializer.validated_data['new_email']
+
+        pending = PendingRegistration.objects.filter(registration_token=token).first()
+        if not pending or pending.is_expired:
+            if pending:
+                pending.delete()
+            return Response(
+                {"detail": "Your pending registration has expired or was not found. Please register again."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        old_email = pending.email
+        pending.email = new_email
+        if pending.pharmacy_payload and pending.pharmacy_payload.get('store_email') == old_email:
+            pending.pharmacy_payload['store_email'] = new_email
+        pending.save(update_fields=['email', 'pharmacy_payload', 'updated_at'])
+
+        sent, msg, cooldown = send_verification_otp(
+            new_email,
+            purpose='REGISTRATION',
+            is_resend=False,
+            recipient_name=pending.first_name or (pending.pharmacy_payload or {}).get('pharmacy_name', ''),
+        )
+        return Response({
+            "message": msg if sent else f"Email updated to {new_email}, but email delivery failed. {msg}",
+            "email": new_email,
+            "pending_token": str(pending.registration_token),
+            "email_sent": sent,
+            "cooldown_seconds": cooldown,
+        }, status=status.HTTP_200_OK)
+
+
+class CleanupExpiredRegistrationsCronView(APIView):
+    """
+    Protected scheduled endpoint (Vercel Cron) to purge expired PendingRegistration (24h+)
+    and expired unlinked EmailOTP records without touching verified User accounts.
+    Requires `Authorization: Bearer <CRON_SECRET>` matching the CRON_SECRET env var.
+    """
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def _handle_cleanup(self, request):
+        expected = (os.getenv('CRON_SECRET') or '').strip()
+        if not expected:
+            return Response(
+                {"detail": "CRON_SECRET is not configured on the server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        auth_header = (request.headers.get('Authorization') or '').strip()
+        prefix = 'Bearer '
+        provided = auth_header[len(prefix):].strip() if auth_header.startswith(prefix) else ''
+        if not provided or not hmac.compare_digest(provided, expected):
+            return Response(
+                {"detail": "Unauthorized cron request."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        deleted_pending, deleted_otps = PendingRegistration.cleanup_expired()
+        return Response({
+            "status": "ok",
+            "deleted_pending_registrations": deleted_pending,
+            "deleted_expired_otps": deleted_otps,
+        }, status=status.HTTP_200_OK)
+
+    def get(self, request):
+        return self._handle_cleanup(request)
+
+    def post(self, request):
+        return self._handle_cleanup(request)
+
+
 class GoogleAuthView(APIView):
     """
     Endpoint for Google OAuth sign-in.
     Validates official Google ID token, verifies email claim, and securely links or creates customer account.
     """
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         serializer = GoogleAuthSerializer(data=request.data)
@@ -200,38 +305,35 @@ class RegisterPharmacyOwnerView(APIView):
     their pharmacy details along with drug regulatory license documents.
     """
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request):
         serializer = PharmacyOwnerRegisterSerializer(data=request.data)
         if serializer.is_valid():
-            user = serializer.save()
-            refresh = RefreshToken.for_user(user)
-            pharmacy = user.pharmacy
-            email_sent = getattr(user, '_email_sent', True)
-            email_msg = getattr(user, '_email_message', '')
+            pending = serializer.save()
+            email_sent = getattr(pending, '_email_sent', True)
+            email_msg = getattr(pending, '_email_message', '')
+            cooldown = getattr(pending, '_cooldown_seconds', 60)
+            p_data = pending.pharmacy_payload or {}
             return Response({
                 "message": (
-                    "Pharmacy registered! Please verify your email with the 6-digit code we sent. Your pharmacy application is also under review."
+                    "Pharmacy registration initiated! Please verify your email with the 6-digit code we sent (valid for 5 minutes). Your pharmacy application will then be submitted for Super Admin review."
                     if email_sent
-                    else f"Pharmacy registered, but we could not send the verification email yet. {email_msg}"
+                    else f"Pharmacy registration saved temporarily, but we could not send the verification email yet. {email_msg}"
                 ),
-                "email": user.email,
+                "email": pending.email,
+                "pending_token": str(pending.registration_token),
                 "requires_otp": True,
                 "email_sent": email_sent,
-                "user": UserProfileSerializer(user).data,
+                "cooldown_seconds": cooldown,
                 "pharmacy": {
-                    "id": pharmacy.id,
-                    "name": pharmacy.name,
-                    "license_number": pharmacy.license_number,
-                    "verification_status": pharmacy.verification_status,
-                    "city": pharmacy.city,
-                    "area": pharmacy.area,
+                    "name": p_data.get('pharmacy_name'),
+                    "license_number": p_data.get('license_number'),
+                    "verification_status": PharmacyStatus.PENDING,
+                    "city": p_data.get('pharmacy_city'),
+                    "area": p_data.get('pharmacy_area'),
                 },
-                "tokens": {
-                    "refresh": str(refresh),
-                    "access": str(refresh.access_token),
-                }
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -437,6 +539,7 @@ class PasswordResetRequestView(APIView):
     - Uses Django's cryptographically secure, expiring, single-use token generator.
     """
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         serializer = PasswordResetRequestSerializer(data=request.data)
@@ -531,6 +634,7 @@ class PasswordResetConfirmView(APIView):
     Explicitly blocks Super Admin accounts from public password reset.
     """
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
@@ -730,6 +834,7 @@ class OwnerAccountReactivateView(APIView):
     by verifying their email/username and password.
     """
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         identifier = (request.data.get('email') or request.data.get('username') or '').strip()

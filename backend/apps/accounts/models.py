@@ -6,7 +6,9 @@ from django.utils import timezone
 import hashlib
 import re
 import secrets
+import uuid
 from datetime import timedelta
+from django.conf import settings
 
 
 def normalize_email_address(email: str | None) -> str:
@@ -292,3 +294,56 @@ class AuditLog(models.Model):
     def log(cls, *args, **kwargs):
         """Convenience alias for log_action."""
         return cls.log_action(*args, **kwargs)
+
+
+class PendingRegistration(models.Model):
+    """
+    Temporary storage for unverified customer and pharmacy owner registrations.
+    Permanent User (and Pharmacy) records are created ONLY after successful email OTP verification.
+    Abandoned pending registrations expire after PENDING_REGISTRATION_EXPIRY_HOURS (default: 24h).
+    """
+    registration_token = models.UUIDField(default=uuid.uuid4, unique=True, db_index=True)
+    role = models.CharField(max_length=20, choices=UserRole.choices, default=UserRole.CUSTOMER)
+    email = models.EmailField(db_index=True)
+    first_name = models.CharField(max_length=150, blank=True, default='')
+    last_name = models.CharField(max_length=150, blank=True, default='')
+    phone_number = models.CharField(max_length=20, blank=True, null=True)
+    city = models.CharField(max_length=100, blank=True, default='')
+    area = models.CharField(max_length=100, blank=True, default='')
+    password_hash = models.CharField(max_length=255)
+    pharmacy_payload = models.JSONField(default=dict, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Pending Registration'
+        verbose_name_plural = 'Pending Registrations'
+
+    def __str__(self):
+        return f"PendingRegistration({self.email}, {self.role}, expires={self.expires_at:%Y-%m-%d %H:%M})"
+
+    @property
+    def is_expired(self) -> bool:
+        return timezone.now() > self.expires_at
+
+    @classmethod
+    def default_expiry(cls):
+        hours = int(getattr(settings, 'PENDING_REGISTRATION_EXPIRY_HOURS', 24))
+        return timezone.now() + timedelta(hours=hours)
+
+    @classmethod
+    def cleanup_expired(cls) -> tuple[int, int]:
+        """
+        Safely deletes expired PendingRegistration rows (24h+) and expired unlinked EmailOTPs.
+        Never touches verified or permanent User accounts.
+        """
+        now = timezone.now()
+        hours = int(getattr(settings, 'PENDING_REGISTRATION_EXPIRY_HOURS', 24))
+        deleted_pending, _ = cls.objects.filter(expires_at__lte=now).delete()
+        deleted_otps, _ = EmailOTP.objects.filter(
+            created_at__lte=now - timedelta(hours=hours),
+            user__isnull=True,
+        ).delete()
+        return deleted_pending, deleted_otps

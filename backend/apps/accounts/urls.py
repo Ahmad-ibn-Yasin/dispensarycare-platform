@@ -7,6 +7,8 @@ from accounts.views import (
     UserProfileView,
     VerifyOTPView,
     ResendOTPView,
+    UpdatePendingEmailView,
+    CleanupExpiredRegistrationsCronView,
     GoogleAuthView,
     SuperAdminOverviewView,
     SuperAdminCustomerListView,
@@ -31,6 +33,8 @@ urlpatterns = [
     path('register/customer/', RegisterCustomerView.as_view(), name='register_customer'),
     path('verify-otp/', VerifyOTPView.as_view(), name='verify_otp'),
     path('resend-otp/', ResendOTPView.as_view(), name='resend_otp'),
+    path('register/update-email/', UpdatePendingEmailView.as_view(), name='update_pending_email'),
+    path('cron/cleanup-expired-registrations/', CleanupExpiredRegistrationsCronView.as_view(), name='cron_cleanup_expired_registrations'),
 
     # Google OAuth
     path('google/', GoogleAuthView.as_view(), name='google_auth'),

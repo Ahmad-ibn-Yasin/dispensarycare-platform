@@ -26,7 +26,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-secure-store"
-    ]
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "b9746cfe-ce14-485f-ae1f-5eda6b0f8426"
+      }
+    },
+    "owner": "dispensarycare"
   }
 }

@@ -16,17 +16,21 @@ import { AnimatedButton } from '../components/AnimatedButton';
 import { FeedbackBanner } from '../components/FeedbackBanner';
 import { extractApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { clearPendingRegistration, getPendingRegistration } from '../services/authStorage';
 import { COLORS, RADII, SHADOWS, SPACING } from '../theme/tokens';
 import { AuthStackParamList } from './LoginScreen';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Register'>;
 
 export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
-  const { registerCustomer, verifyOtp, resendOtp } = useAuth();
+  const { registerCustomer, verifyOtp, resendOtp, updatePendingEmail } = useAuth();
 
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [pendingToken, setPendingToken] = useState<string | null>(null);
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [newEmailInput, setNewEmailInput] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
   const [area, setArea] = useState('');
@@ -38,6 +42,21 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void getPendingRegistration().then((saved) => {
+      if (mounted && saved?.email && saved?.pending_token) {
+        setEmail(saved.email);
+        setPendingToken(saved.pending_token);
+        setStep('otp');
+        setInfoMsg(`Resumed pending verification for ${saved.email}.`);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -72,7 +91,8 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
         password_confirm: passwordConfirm,
       });
       setInfoMsg(res.message);
-      setCooldown(60);
+      if (res.pending_token) setPendingToken(res.pending_token);
+      setCooldown(res.cooldown_seconds ?? 60);
       setStep('otp');
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Registration failed. Please verify your details.'));
@@ -266,6 +286,74 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                       : "Didn't receive code? Resend OTP"}
                   </Text>
                 </TouchableOpacity>
+
+                {pendingToken && (
+                  <View style={{ marginTop: SPACING.md }}>
+                    {!editingEmail ? (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setNewEmailInput(email);
+                          setEditingEmail(true);
+                        }}
+                        style={styles.resendBtn}
+                      >
+                        <Text style={styles.resendText}>Wrong email? Change Email Address</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={{ marginTop: SPACING.sm }}>
+                        <Text style={styles.label}>Corrected Email Address</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={newEmailInput}
+                          onChangeText={setNewEmailInput}
+                          autoCapitalize="none"
+                          keyboardType="email-address"
+                          placeholder="new-email@example.com"
+                          placeholderTextColor="#94A3B8"
+                        />
+                        <AnimatedButton
+                          title="Update Email & Send New OTP"
+                          variant="outline"
+                          loading={loading}
+                          onPress={async () => {
+                            if (!newEmailInput.includes('@')) {
+                              setError('Please enter a valid email address.');
+                              return;
+                            }
+                            setLoading(true);
+                            setError(null);
+                            setInfoMsg(null);
+                            try {
+                              const r = await updatePendingEmail(pendingToken, newEmailInput);
+                              setEmail(r.email);
+                              setEditingEmail(false);
+                              setCooldown(r.cooldown_seconds || 60);
+                              setInfoMsg(r.message);
+                            } catch (e) {
+                              setError(extractApiErrorMessage(e, 'Could not update email address.'));
+                            } finally {
+                              setLoading(false);
+                            }
+                          }}
+                        />
+                      </View>
+                    )}
+                    <TouchableOpacity
+                      onPress={async () => {
+                        await clearPendingRegistration();
+                        setPendingToken(null);
+                        setStep('form');
+                        setInfoMsg(null);
+                        setError(null);
+                      }}
+                      style={styles.resendBtn}
+                    >
+                      <Text style={[styles.resendText, { color: COLORS.textSecondary }]}>
+                        Start Over
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </>
             )}
 

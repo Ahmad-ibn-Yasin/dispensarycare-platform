@@ -133,7 +133,7 @@ class PublicMedicineSerializer(serializers.ModelSerializer):
     pharmacy_license = serializers.ReadOnlyField(source='pharmacy.license_number')
     
     batches = PublicBatchSerializer(many=True, read_only=True)
-    total_available_stock = serializers.ReadOnlyField()
+    total_available_stock = serializers.SerializerMethodField()
     availability_status = serializers.SerializerMethodField()
     min_price = serializers.SerializerMethodField()
     max_price = serializers.SerializerMethodField()
@@ -165,8 +165,14 @@ class PublicMedicineSerializer(serializers.ModelSerializer):
             'batches',
         ]
 
+    def _active_batches(self, obj):
+        return [b for b in obj.batches.all() if b.is_active]
+
+    def get_total_available_stock(self, obj):
+        return sum(b.available_stock for b in self._active_batches(obj))
+
     def get_availability_status(self, obj):
-        avail = obj.total_available_stock
+        avail = self.get_total_available_stock(obj)
         if avail <= 0:
             return 'OUT_OF_STOCK'
         if avail <= 5:
@@ -174,14 +180,14 @@ class PublicMedicineSerializer(serializers.ModelSerializer):
         return 'AVAILABLE'
 
     def get_min_price(self, obj):
-        active_batches = obj.batches.filter(is_active=True)
-        if active_batches.exists():
+        active_batches = self._active_batches(obj)
+        if active_batches:
             return float(min(b.selling_price for b in active_batches))
         return None
 
     def get_max_price(self, obj):
-        active_batches = obj.batches.filter(is_active=True)
-        if active_batches.exists():
+        active_batches = self._active_batches(obj)
+        if active_batches:
             return float(max(b.selling_price for b in active_batches))
         return None
 

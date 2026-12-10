@@ -30,8 +30,7 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 const SCOPES: Array<{ key: LoginPortalScope; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
   { key: 'CUSTOMER', label: 'Customer', icon: 'person-outline' },
-  { key: 'PHARMACY', label: 'Pharmacy', icon: 'medkit-outline' },
-  { key: 'SUPERADMIN', label: 'Admin', icon: 'shield-checkmark-outline' },
+  { key: 'PHARMACY', label: 'Pharmacy & Staff', icon: 'medkit-outline' },
 ];
 
 export const LoginScreen: React.FC<Props> = ({ navigation }) => {
@@ -45,7 +44,11 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleLogin = async () => {
     if (!identifier.trim() || !password) {
-      setError('Please enter your email or username and password.');
+      setError('Please enter your registered email address and password.');
+      return;
+    }
+    if (!identifier.includes('@')) {
+      setError('Please sign in with your registered email address.');
       return;
     }
 
@@ -124,9 +127,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
             <FeedbackBanner type="error" message={error} />
 
             {/* Identifier Input */}
-            <Text style={styles.label}>
-              {scope === 'CUSTOMER' ? 'Email or Username' : 'Username or Email'}
-            </Text>
+            <Text style={styles.label}>Email Address</Text>
             <View style={styles.inputWrap}>
               <Ionicons
                 name="mail-outline"
@@ -138,11 +139,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 style={styles.input}
                 value={identifier}
                 onChangeText={setIdentifier}
-                placeholder={
-                  scope === 'CUSTOMER'
-                    ? 'you@example.com'
-                    : 'Enter username or email'
-                }
+                placeholder="you@example.com"
                 placeholderTextColor="#94A3B8"
                 autoCapitalize="none"
                 autoCorrect={false}
