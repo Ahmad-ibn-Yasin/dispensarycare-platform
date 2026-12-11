@@ -49,7 +49,7 @@ def health_check(request):
 
 
 DEFAULT_PUBLIC_APK_URL = (
-    "https://expo.dev/artifacts/eas/aXfiWbo4m4_TBygtvoKcKTi1DOApgMMl0h2RtXzeIc8.apk"
+    "https://expo.dev/artifacts/eas/w3U1tmWkl8QcpqZrqljlFD3Cbp1VL4oFPIKuStinfFo.apk"
 )
 
 
