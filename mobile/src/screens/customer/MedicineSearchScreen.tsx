@@ -14,7 +14,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { fetchCategories, fetchPublicMedicines } from '../../services/marketplaceApi';
+import {
+  fetchCategories,
+  fetchMedicineSuggestions,
+  fetchPublicMedicines,
+} from '../../services/marketplaceApi';
+import { DeviceCoords, requestDeviceLocation } from '../../services/locationService';
 import { extractApiErrorMessage } from '../../api/client';
 import { MedicineCategory, PublicMedicine } from '../../types';
 import { MedicineCard } from '../../components/MedicineCard';
@@ -34,6 +39,12 @@ export const MedicineSearchScreen: React.FC = () => {
   );
   const [pharmacyId, setPharmacyId] = useState<number | undefined>(route.params?.pharmacyId);
   const [pharmacyName, setPharmacyName] = useState<string | undefined>(route.params?.pharmacyName);
+  const [coords, setCoords] = useState<DeviceCoords | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [didYouMean, setDidYouMean] = useState<string[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
 
   const [categories, setCategories] = useState<MedicineCategory[]>([]);
   const [medicines, setMedicines] = useState<PublicMedicine[]>([]);
@@ -42,59 +53,110 @@ export const MedicineSearchScreen: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (route.params?.initialQuery !== undefined) {
-      setQuery(route.params.initialQuery);
-    }
-    if (route.params?.initialCategory !== undefined) {
-      setSelectedCategory(route.params.initialCategory);
-    }
+    if (route.params?.initialQuery !== undefined) setQuery(route.params.initialQuery);
+    if (route.params?.initialCategory !== undefined) setSelectedCategory(route.params.initialCategory);
     if (route.params?.pharmacyId !== undefined) {
       setPharmacyId(route.params.pharmacyId);
       setPharmacyName(route.params.pharmacyName);
     }
   }, [route.params]);
 
-  const loadResults = useCallback(async () => {
-    try {
-      setError(null);
-      const [cats, meds] = await Promise.all([
-        categories.length === 0 ? fetchCategories() : Promise.resolve(categories),
-        fetchPublicMedicines({
-          search: query.trim() || undefined,
-          category: selectedCategory !== 'ALL' ? selectedCategory : undefined,
-          pharmacy_id: pharmacyId,
-        }),
-      ]);
-      if (categories.length === 0) setCategories(cats);
-      setMedicines(meds);
-    } catch (err) {
-      setError(extractApiErrorMessage(err, 'Unable to search medicines right now.'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      setDidYouMean([]);
+      return;
     }
-  }, [categories, pharmacyId, query, selectedCategory]);
+    const t = setTimeout(() => {
+      void fetchMedicineSuggestions(q)
+        .then((res) => {
+          setSuggestions(res.suggestions);
+          setDidYouMean(res.did_you_mean);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const loadResults = useCallback(
+    async (overrideQuery?: string, activeCoords: DeviceCoords | null = coords) => {
+      const q = (overrideQuery !== undefined ? overrideQuery : query).trim();
+      try {
+        setError(null);
+        const [cats, meds] = await Promise.all([
+          categories.length === 0 ? fetchCategories() : Promise.resolve(categories),
+          fetchPublicMedicines({
+            search: q || undefined,
+            category: selectedCategory !== 'ALL' ? selectedCategory : undefined,
+            pharmacy_id: pharmacyId,
+            lat: activeCoords?.lat,
+            lng: activeCoords?.lng,
+          }),
+        ]);
+        if (categories.length === 0) setCategories(cats);
+        setMedicines(meds);
+      } catch (err) {
+        setError(extractApiErrorMessage(err, 'Unable to search medicines right now.'));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [categories, coords, pharmacyId, query, selectedCategory]
+  );
 
   useEffect(() => {
     setLoading(true);
     void loadResults();
   }, [selectedCategory, pharmacyId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const toggleNearMe = async () => {
+    if (coords) {
+      setCoords(null);
+      setLoading(true);
+      await loadResults(query, null);
+      return;
+    }
+    setLocating(true);
+    const res = await requestDeviceLocation();
+    setLocating(false);
+    if (res.status === 'granted' && res.coords) {
+      setCoords(res.coords);
+      setLoading(true);
+      await loadResults(query, res.coords);
+    } else if (res.message) {
+      setError(res.message);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Find Medicines</Text>
-        <TouchableOpacity
-          onPress={() => navigation.navigate('CartCheckout')}
-          style={styles.cartBtn}
-        >
-          <Ionicons name="cart-outline" size={21} color={COLORS.primaryDark} />
-          {totalCount > 0 && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{totalCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            onPress={() => void toggleNearMe()}
+            disabled={locating}
+            style={[styles.nearBtn, coords && styles.nearBtnActive]}
+          >
+            <Ionicons name="locate" size={15} color={coords ? COLORS.surface : COLORS.primary} />
+            <Text style={[styles.nearText, coords && styles.nearTextActive]}>
+              {locating ? '...' : coords ? 'Near Me ✓' : 'Near Me'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('CartCheckout')}
+            style={styles.cartBtn}
+          >
+            <Ionicons name="cart-outline" size={20} color={COLORS.primaryDark} />
+            {totalCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{totalCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Search Bar */}
@@ -103,8 +165,13 @@ export const MedicineSearchScreen: React.FC = () => {
         <TextInput
           style={styles.input}
           value={query}
-          onChangeText={setQuery}
+          onFocus={() => setShowSuggestions(true)}
+          onChangeText={(val) => {
+            setQuery(val);
+            setShowSuggestions(true);
+          }}
           onSubmitEditing={() => {
+            setShowSuggestions(false);
             setLoading(true);
             void loadResults();
           }}
@@ -116,11 +183,9 @@ export const MedicineSearchScreen: React.FC = () => {
           <TouchableOpacity
             onPress={() => {
               setQuery('');
+              setShowSuggestions(false);
               setLoading(true);
-              void fetchPublicMedicines({
-                category: selectedCategory !== 'ALL' ? selectedCategory : undefined,
-                pharmacy_id: pharmacyId,
-              }).then(setMedicines).finally(() => setLoading(false));
+              void loadResults('');
             }}
           >
             <Ionicons name="close-circle" size={18} color={COLORS.textSecondary} />
@@ -128,7 +193,27 @@ export const MedicineSearchScreen: React.FC = () => {
         )}
       </View>
 
-      {/* Active Pharmacy Filter Chip */}
+      {/* Live Suggestions Dropdown */}
+      {showSuggestions && suggestions.length > 0 && (
+        <View style={styles.suggestionsBox}>
+          {suggestions.slice(0, 5).map((s) => (
+            <TouchableOpacity
+              key={s}
+              onPress={() => {
+                setQuery(s);
+                setShowSuggestions(false);
+                setLoading(true);
+                void loadResults(s);
+              }}
+              style={styles.suggestionRow}
+            >
+              <Ionicons name="search-outline" size={14} color={COLORS.primary} />
+              <Text style={styles.suggestionText}>{s}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
       {pharmacyId && (
         <View style={styles.filterBanner}>
           <Text style={styles.filterBannerText}>
@@ -196,11 +281,33 @@ export const MedicineSearchScreen: React.FC = () => {
               />
             }
             ListEmptyComponent={
-              <EmptyState
-                icon="search-outline"
-                title="No Matching Medicines"
-                subtitle="Try another keyword, clear your category filter, or check back later."
-              />
+              <View style={{ gap: SPACING.md }}>
+                <EmptyState
+                  icon="search-outline"
+                  title="No Matching Medicines"
+                  subtitle="Try another keyword, clear your category filter, or check back later."
+                />
+                {didYouMean.length > 0 && (
+                  <View style={styles.didYouMeanBox}>
+                    <Text style={styles.didYouMeanLabel}>Did you mean:</Text>
+                    <View style={styles.didYouMeanRow}>
+                      {didYouMean.map((d) => (
+                        <TouchableOpacity
+                          key={d}
+                          onPress={() => {
+                            setQuery(d);
+                            setLoading(true);
+                            void loadResults(d);
+                          }}
+                          style={styles.didYouMeanChip}
+                        >
+                          <Text style={styles.didYouMeanText}>{d}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )}
+              </View>
             }
             renderItem={({ item }) => (
               <MedicineCard
@@ -225,14 +332,25 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
     paddingBottom: SPACING.md,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: COLORS.text,
+  title: { fontSize: 20, fontWeight: '800', color: COLORS.text },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADII.full,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
   },
+  nearBtnActive: { backgroundColor: COLORS.primary },
+  nearText: { fontSize: 11, fontWeight: '700', color: COLORS.primary },
+  nearTextActive: { color: COLORS.surface },
   cartBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: RADII.md,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
@@ -262,10 +380,29 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: RADII.md,
     paddingHorizontal: SPACING.md,
-    height: 46,
+    height: 44,
     gap: 8,
   },
   input: { flex: 1, fontSize: 14, color: COLORS.text },
+  suggestionsBox: {
+    marginHorizontal: SPACING.lg,
+    marginTop: 4,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.md,
+    overflow: 'hidden',
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  suggestionText: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   filterBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -282,20 +419,34 @@ const styles = StyleSheet.create({
   chipsContainer: { marginTop: SPACING.md, marginBottom: SPACING.sm },
   chipsRow: { paddingHorizontal: SPACING.lg, gap: SPACING.sm },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
     borderRadius: RADII.full,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  chipActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
+  chipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   chipText: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary },
   chipTextActive: { color: COLORS.surface },
   listWrap: { flex: 1, paddingHorizontal: SPACING.lg },
-  listContent: { paddingTop: SPACING.sm, paddingBottom: 24 },
+  listContent: { paddingTop: SPACING.xs, paddingBottom: 24 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  didYouMeanBox: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+  },
+  didYouMeanLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary, marginBottom: 8 },
+  didYouMeanRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  didYouMeanChip: {
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADII.full,
+  },
+  didYouMeanText: { fontSize: 13, fontWeight: '800', color: COLORS.primaryDark },
 });

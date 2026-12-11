@@ -2,9 +2,10 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Search, MapPin, ChevronDown, Pill, Check, X,
   ArrowRight, Package, Building2, Phone,
-  ShoppingCart, AlertCircle
+  ShoppingCart, AlertCircle, Compass
 } from 'lucide-react';
 import apiClient from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
 interface FindMedicinePageProps {
@@ -42,6 +43,7 @@ interface PublicMedicine {
   availability_status: 'AVAILABLE' | 'LIMITED_STOCK' | 'OUT_OF_STOCK';
   min_price: number;
   max_price: number;
+  distance_km?: number | null;
   batches: Array<{
     id: number;
     batch_number: string;
@@ -80,6 +82,7 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
   onOpenCustomerLogin,
   onOpenCart,
 }) => {
+  const { user } = useAuth();
   const { addToCart, totalItems } = useCart();
 
   const resolvedInitialQuery = useMemo(() => {
@@ -92,15 +95,59 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
 
   const [query, setQuery] = useState(resolvedInitialQuery);
   const queryRef = useRef(resolvedInitialQuery);
-  const [city, setCity] = useState('ALL');
+  const [city, setCity] = useState(() => user?.city || 'ALL');
   const [categoryId, setCategoryId] = useState('ALL');
   const [categories, setCategories] = useState<PublicCategory[]>([]);
   const [medicines, setMedicines] = useState<PublicMedicine[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [didYouMean, setDidYouMean] = useState<string[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [geoStatus, setGeoStatus] = useState<'idle' | 'detecting' | 'granted' | 'denied'>('idle');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [addedNotice, setAddedNotice] = useState<string | null>(null);
   const [selectedMed, setSelectedMed] = useState<PublicMedicine | null>(null);
+
+  const detectLocation = useCallback(() => {
+    if (!navigator.geolocation) {
+      setGeoStatus('denied');
+      return;
+    }
+    setGeoStatus('detecting');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({
+          lat: parseFloat(pos.coords.latitude.toFixed(6)),
+          lng: parseFloat(pos.coords.longitude.toFixed(6)),
+        });
+        setCity('ALL');
+        setGeoStatus('granted');
+      },
+      () => setGeoStatus('denied'),
+      { timeout: 7000 }
+    );
+  }, []);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      setDidYouMean([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      apiClient
+        .get('/inventory/suggestions/', { params: { q } })
+        .then((res) => {
+          setSuggestions(res.data?.suggestions || []);
+          setDidYouMean(res.data?.did_you_mean || []);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => clearTimeout(t);
+  }, [query]);
 
   const handleQueryChange = (val: string) => {
     setQuery(val);
@@ -125,6 +172,10 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
       if (activeQuery) params.append('search', activeQuery);
       if (city !== 'ALL') params.append('city', city);
       if (categoryId !== 'ALL') params.append('category', categoryId);
+      if (userCoords) {
+        params.append('lat', String(userCoords.lat));
+        params.append('lng', String(userCoords.lng));
+      }
       const res = await apiClient.get(`/inventory/public-medicines/?${params.toString()}`);
       const data = res.data.results || res.data;
       if (Array.isArray(data)) setMedicines(data);
@@ -134,7 +185,7 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [city, categoryId]);
+  }, [city, categoryId, userCoords]);
 
   // Execute search on mount (with initialQuery) and whenever city or category changes
   useEffect(() => {
@@ -218,17 +269,56 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
           {/* Search form */}
           <form onSubmit={handleSearch} className="mt-6">
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-soft p-3 flex flex-col sm:flex-row gap-2.5">
-              {/* Medicine name */}
+              {/* Medicine name with live suggestions */}
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={query}
-                  onChange={e => handleQueryChange(e.target.value)}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                  onChange={e => {
+                    handleQueryChange(e.target.value);
+                    setShowSuggestions(true);
+                  }}
                   placeholder="Search by name, brand or ingredient (e.g. Panadol, Paracetamol)"
                   className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-[#172B35] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#159B72] focus:bg-white transition"
                 />
+                {showSuggestions && suggestions.length > 0 && (
+                  <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg z-30 overflow-hidden">
+                    {suggestions.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onMouseDown={() => {
+                          handleQueryChange(s);
+                          setShowSuggestions(false);
+                          fetchMedicines(s);
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-xs font-semibold text-[#172B35] hover:bg-[#F0FDF8] flex items-center gap-2 border-b border-slate-100 last:border-b-0"
+                      >
+                        <Search className="w-3.5 h-3.5 text-[#159B72]" />
+                        <span>{s}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+              {/* GPS Near Me */}
+              <button
+                type="button"
+                onClick={userCoords ? () => { setUserCoords(null); setGeoStatus('idle'); } : detectLocation}
+                disabled={geoStatus === 'detecting'}
+                className={`flex items-center gap-1.5 px-3.5 py-3 rounded-xl border text-xs font-semibold transition whitespace-nowrap ${
+                  geoStatus === 'granted'
+                    ? 'border-[#159B72] bg-[#159B72]/8 text-[#087653]'
+                    : 'border-slate-200 text-[#718096] hover:border-[#159B72] hover:text-[#159B72]'
+                }`}
+                title={userCoords ? 'Click to clear GPS filter' : 'Sort by nearest pharmacy'}
+              >
+                <Compass className={`w-4 h-4 ${geoStatus === 'detecting' ? 'animate-spin text-[#159B72]' : ''}`} />
+                <span>{geoStatus === 'detecting' ? 'Locating...' : geoStatus === 'granted' ? 'Near Me ✓' : 'Near Me'}</span>
+              </button>
               {/* City filter */}
               <div className="relative w-full sm:w-40">
                 <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -350,9 +440,24 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
               <Package className="w-10 h-10 text-slate-300" />
             </div>
             <h3 className="text-lg font-bold text-[#172B35] mb-2">No medicines found</h3>
-            <p className="text-sm text-[#718096] mb-6 max-w-sm mx-auto">
+            <p className="text-sm text-[#718096] mb-4 max-w-sm mx-auto">
               We couldn't find "{query || 'any medicines'}" right now. Try a different name, city, or category.
             </p>
+            {didYouMean.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-6">
+                <span className="text-xs font-semibold text-[#718096]">Did you mean:</span>
+                {didYouMean.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => { handleQueryChange(d); fetchMedicines(d); }}
+                    className="px-3 py-1.5 rounded-full bg-[#F0FDF8] border border-[#159B72]/30 text-xs font-bold text-[#087653] hover:bg-[#159B72]/15 transition"
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               onClick={() => { handleQueryChange(''); setCategoryId('ALL'); setCity('ALL'); fetchMedicines(''); }}
               className="btn-secondary text-sm"
@@ -377,6 +482,7 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
               <p className="text-sm text-[#718096]">
                 Found <strong className="text-[#172B35]">{medicines.length}</strong> result{medicines.length !== 1 ? 's' : ''}
                 {query && <> for "<strong className="text-[#172B35]">{query}</strong>"</>}
+                {geoStatus === 'granted' && <span className="text-[#159B72] font-semibold ml-2">· Sorted nearest first</span>}
               </p>
               <button
                 onClick={onOpenCustomerLogin}
@@ -413,6 +519,11 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
                     )}
                     {med.is_prescription_required && (
                       <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-[10px] font-bold text-amber-700 border border-amber-100">Rx Required</span>
+                    )}
+                    {med.distance_km != null && (
+                      <span className="px-2 py-0.5 rounded-lg bg-[#F0FDF8] text-[10px] font-bold text-[#087653] border border-[#159B72]/20">
+                        {med.distance_km.toFixed(1)} km away
+                      </span>
                     )}
                   </div>
 

@@ -13,6 +13,7 @@ import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { SplashIntro } from './components/SplashIntro';
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
+import { PwaManager } from './components/PwaManager';
 import {
   AboutPage,
   PharmacyPMSPage,
@@ -313,6 +314,9 @@ const AppContent: React.FC = () => {
           handleNavigate('dashboard');
         }}
       />
+
+      {/* PWA update banner */}
+      <PwaManager />
 
     </div>
   );

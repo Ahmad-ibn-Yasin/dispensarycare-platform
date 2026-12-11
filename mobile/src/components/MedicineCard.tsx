@@ -58,6 +58,7 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({ medicine, onPress })
           <Ionicons name="storefront-outline" size={14} color={COLORS.teal} />
           <Text style={styles.pharmacyText} numberOfLines={1}>
             {medicine.pharmacy_name} ({medicine.pharmacy_city})
+            {medicine.distance_km != null ? ` • ${medicine.distance_km.toFixed(1)} km` : ''}
           </Text>
         </View>
         {medicine.is_prescription_required && (

@@ -1,11 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Search, Building2, ArrowRight, Pill, Shield,
   Clock, Truck, Star, CheckCircle, Phone, Users,
   TrendingUp, MapPin, ChevronRight, Heart, Package,
-  FileCheck2, Stethoscope, Thermometer, Sparkles
+  FileCheck2, Stethoscope, Thermometer, Sparkles, Smartphone, Download
 } from 'lucide-react';
+import apiClient from '../api/client';
 import { BrandLogo } from './Navbar';
+import {
+  canInstallPwa,
+  isStandalonePwa,
+  promptPwaInstall,
+  subscribePwaState,
+} from '../utils/pwa';
+
+const ANDROID_APK_DOWNLOAD_URL =
+  'https://github.com/Ahmad-ibn-Yasin/dispensarycare-platform/releases/latest/download/DispensaryCare.apk';
 
 interface PublicHomeProps {
   onOpenCustomerLogin: () => void;
@@ -25,14 +35,49 @@ const HeroSection: React.FC<{
   onOpenCustomerLogin: () => void;
 }> = ({ onNavigate, onSearchMedicine, onOpenCustomerLogin }) => {
   const [quickSearch, setQuickSearch] = useState('');
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [didYouMean, setDidYouMean] = useState<string[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [pwaInstallable, setPwaInstallable] = useState<boolean>(canInstallPwa());
+  const [pwaNotice, setPwaNotice] = useState<string | null>(null);
 
-  const handleQuickSearch = (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    return subscribePwaState(() => {
+      setPwaInstallable(canInstallPwa());
+    });
+  }, []);
+
+  useEffect(() => {
+    const q = quickSearch.trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      setDidYouMean([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiClient
+        .get('/inventory/suggestions/', { params: { q } })
+        .then((res) => {
+          setSuggestions(res.data?.suggestions || []);
+          setDidYouMean(res.data?.did_you_mean || []);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [quickSearch]);
+
+  const submitQuery = (val: string) => {
+    setShowSuggestions(false);
     if (onSearchMedicine) {
-      onSearchMedicine(quickSearch.trim());
+      onSearchMedicine(val.trim());
     } else {
       onNavigate('medicines');
     }
+  };
+
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitQuery(quickSearch);
   };
 
   return (
@@ -61,28 +106,66 @@ const HeroSection: React.FC<{
               Search real-time stock, compare prices from local chemists, and place orders for counter pickup or home delivery — all for free.
             </p>
 
-            {/* Quick search bar */}
-            <form onSubmit={handleQuickSearch} className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200/80 shadow-soft max-w-lg mb-6">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={quickSearch}
-                  onChange={e => setQuickSearch(e.target.value)}
-                  placeholder="Search a medicine (e.g. Panadol, Brufen)..."
-                  className="w-full pl-10 pr-3 py-3 text-sm font-medium text-[#172B35] placeholder:text-slate-400 bg-transparent outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                className="btn-primary py-3 px-5 rounded-xl whitespace-nowrap text-sm w-full sm:w-auto"
-              >
-                Search
-              </button>
-            </form>
+            {/* Quick search bar with live suggestions */}
+            <div className="relative max-w-lg mb-6">
+              <form onSubmit={handleQuickSearch} className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200/80 shadow-soft">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={quickSearch}
+                    onFocus={() => setShowSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                    onChange={e => {
+                      setQuickSearch(e.target.value);
+                      setShowSuggestions(true);
+                    }}
+                    placeholder="Search a medicine (e.g. Panadol, Brufen)..."
+                    className="w-full pl-10 pr-3 py-3 text-sm font-medium text-[#172B35] placeholder:text-slate-400 bg-transparent outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="btn-primary py-3 px-5 rounded-xl whitespace-nowrap text-sm w-full sm:w-auto"
+                >
+                  Search
+                </button>
+              </form>
+
+              {showSuggestions && (suggestions.length > 0 || didYouMean.length > 0) && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-lg z-30 overflow-hidden">
+                  {suggestions.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onMouseDown={() => submitQuery(s)}
+                      className="w-full text-left px-4 py-2.5 text-sm text-[#172B35] hover:bg-[#F0FDF8] flex items-center gap-2 border-b border-slate-100 last:border-b-0"
+                    >
+                      <Search className="w-3.5 h-3.5 text-[#159B72]" />
+                      <span className="font-medium">{s}</span>
+                    </button>
+                  ))}
+                  {suggestions.length === 0 && didYouMean.length > 0 && (
+                    <div className="px-4 py-2.5 text-xs text-[#718096] flex flex-wrap items-center gap-1.5">
+                      <span>Did you mean:</span>
+                      {didYouMean.map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onMouseDown={() => submitQuery(d)}
+                          className="px-2.5 py-1 rounded-full bg-[#F0FDF8] text-[#087653] font-bold hover:bg-[#159B72]/15"
+                        >
+                          {d}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             {/* Quick actions */}
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 onClick={() => onNavigate('medicines')}
                 className="btn-secondary text-sm gap-2"
@@ -97,6 +180,35 @@ const HeroSection: React.FC<{
                 <MapPin className="w-4 h-4 text-[#159B72]" />
                 Find Pharmacies
               </button>
+              <a
+                href={ANDROID_APK_DOWNLOAD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#172B35] hover:bg-[#0f1f27] text-white text-sm font-bold shadow-sm transition"
+              >
+                <Smartphone className="w-4 h-4 text-[#12A89A]" />
+                <span>Download Android App</span>
+                <Download className="w-3.5 h-3.5 opacity-80" />
+              </a>
+              {!isStandalonePwa() && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const outcome = await promptPwaInstall();
+                    if (outcome === 'ios_manual') {
+                      setPwaNotice('On Safari, tap the Share icon and choose "Add to Home Screen" to install.');
+                    } else if (outcome === 'unavailable') {
+                      setPwaNotice('Use your browser menu ("Install app" or "Add to Home Screen") to install DispensaryCare.');
+                    } else if (outcome === 'accepted') {
+                      setPwaNotice(null);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F0FDF8] hover:bg-[#159B72]/15 text-[#087653] border border-[#159B72]/30 text-sm font-bold transition"
+                >
+                  <Download className="w-4 h-4 text-[#159B72]" />
+                  <span>{pwaInstallable ? 'Install Web App' : 'Install App (PWA)'}</span>
+                </button>
+              )}
               <button
                 onClick={onOpenCustomerLogin}
                 className="text-sm font-semibold text-[#159B72] hover:text-[#087653] flex items-center gap-1 px-2 transition"
@@ -104,6 +216,11 @@ const HeroSection: React.FC<{
                 Track an order <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
+            {pwaNotice && (
+              <p className="mt-2.5 text-xs font-medium text-[#087653] bg-[#F0FDF8] border border-[#159B72]/20 rounded-xl px-3 py-2 max-w-lg">
+                {pwaNotice}
+              </p>
+            )}
           </div>
 
           {/* Right column — Pharmacy & Medicine Showcase */}

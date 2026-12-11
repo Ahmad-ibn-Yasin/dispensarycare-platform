@@ -57,7 +57,6 @@ export const BrandLogo: React.FC<{ onClick?: () => void; size?: 'sm' | 'md' | 'l
 export const Navbar: React.FC<NavbarProps> = ({ 
   onOpenCustomerLogin, 
   onOpenPharmacyLogin, 
-  onOpenRegister,
   onNavigate, 
   currentView,
   onToggleCart
@@ -171,17 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : (
               /* Logged-out state */
               <div className="flex items-center gap-2">
-                {/* Join DispensaryCare — New Customer Registration */}
-                {onOpenRegister && (
-                  <button
-                    onClick={onOpenRegister}
-                    className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[#087653] bg-[#159B72]/10 hover:bg-[#159B72]/18 transition-all duration-150 whitespace-nowrap"
-                  >
-                    <span>Join DispensaryCare</span>
-                  </button>
-                )}
-
-                {/* Customer Sign In */}
+                {/* Customer Sign In (includes Create Account option on login page) */}
                 <button
                   onClick={onOpenCustomerLogin}
                   className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-[#172B35] hover:text-[#159B72] border border-slate-200 hover:border-[#159B72]/40 hover:bg-[#159B72]/5 transition-all duration-150 whitespace-nowrap"
@@ -239,14 +228,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-2">
             {!isAuthenticated ? (
               <>
-                {onOpenRegister && (
-                  <button
-                    onClick={() => { onOpenRegister(); setMobileMenuOpen(false); }}
-                    className="w-full py-3 rounded-xl text-sm font-bold text-[#087653] bg-[#159B72]/10 hover:bg-[#159B72]/15 transition"
-                  >
-                    Join DispensaryCare (New Customer)
-                  </button>
-                )}
                 <button
                   onClick={() => { onOpenCustomerLogin(); setMobileMenuOpen(false); }}
                   className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold text-[#172B35] border border-slate-200 hover:border-[#159B72]/40"

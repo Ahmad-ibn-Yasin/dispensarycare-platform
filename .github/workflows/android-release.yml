@@ -1,0 +1,62 @@
+name: Build & Publish Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-release.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies, typecheck & verify bundle
+        run: |
+          npm ci
+          npm run typecheck
+          npx expo install --check
+          npx expo export --platform android
+
+      - name: Setup Expo & EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build Android Preview APK via EAS & Download Artifact
+        run: |
+          BUILD_JSON=$(eas build --platform android --profile preview --non-interactive --wait --json)
+          APK_URL=$(echo "$BUILD_JSON" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const item=Array.isArray(d)?d[0]:d; console.log(item.artifacts.buildUrl)")
+          echo "Downloading APK from $APK_URL"
+          curl -fSL "$APK_URL" -o ../DispensaryCare.apk
+
+      - name: Publish Permanent GitHub Release Asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: DispensaryCare Android App (Latest)
+          draft: false
+          prerelease: false
+          files: DispensaryCare.apk

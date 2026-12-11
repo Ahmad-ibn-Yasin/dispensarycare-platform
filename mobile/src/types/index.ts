@@ -149,6 +149,7 @@ export interface PublicMedicine {
   availability_status: AvailabilityStatus;
   min_price: number | null;
   max_price: number | null;
+  distance_km?: number | null;
   batches: PublicBatch[];
 }
 
@@ -162,7 +163,9 @@ export interface PublicPharmacy {
   opening_time?: string;
   closing_time?: string;
   license_number?: string;
-  distance_km?: number;
+  latitude?: string | number | null;
+  longitude?: string | number | null;
+  distance_km?: number | null;
 }
 
 export interface CartItem {

@@ -11,6 +11,7 @@ import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { Phase1ShellScreen } from '../screens/RoleShellScreens';
 import { CustomerHomeScreen } from '../screens/customer/CustomerHomeScreen';
 import { MedicineSearchScreen } from '../screens/customer/MedicineSearchScreen';
+import { PharmaciesScreen } from '../screens/customer/PharmaciesScreen';
 import { MedicineDetailScreen } from '../screens/customer/MedicineDetailScreen';
 import { CartCheckoutScreen } from '../screens/customer/CartCheckoutScreen';
 import { CustomerOrdersScreen } from '../screens/customer/CustomerOrdersScreen';
@@ -50,6 +51,13 @@ const CustomerTabs: React.FC = () => (
       component={MedicineSearchScreen}
       options={{
         tabBarIcon: ({ color, size }) => <Ionicons name="search-outline" size={size} color={color} />,
+      }}
+    />
+    <Tab.Screen
+      name="Pharmacies"
+      component={PharmaciesScreen}
+      options={{
+        tabBarIcon: ({ color, size }) => <Ionicons name="storefront-outline" size={size} color={color} />,
       }}
     />
     <Tab.Screen

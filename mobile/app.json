@@ -2,7 +2,7 @@
   "expo": {
     "name": "DispensaryCare",
     "slug": "dispensarycare",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -20,14 +20,20 @@
         "backgroundColor": "#F7FAF9"
       },
       "package": "com.dispensarycare.app",
-      "versionCode": 1
+      "versionCode": 2
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow DispensaryCare to find verified pharmacies nearest to you."
+        }
+      ]
     ],
     "extra": {
       "eas": {

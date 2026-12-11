@@ -8,9 +8,9 @@ interface BrandLogoProps {
 }
 
 const SIZE_MAP = {
-  sm: { img: 36, title: 18, tagline: 11 },
-  md: { img: 52, title: 24, tagline: 12 },
-  lg: { img: 84, title: 30, tagline: 14 },
+  sm: { box: 40, img: 36, title: 18, tagline: 10 },
+  md: { box: 52, img: 46, title: 22, tagline: 11 },
+  lg: { box: 76, img: 68, title: 28, tagline: 13 },
 } as const;
 
 export const BrandLogo: React.FC<BrandLogoProps> = ({
@@ -25,9 +25,9 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         style={[
           styles.logoFrame,
           {
-            width: dims.img + 12,
-            height: dims.img + 12,
-            borderRadius: Math.round((dims.img + 12) * 0.26),
+            width: dims.box,
+            height: dims.box,
+            borderRadius: Math.round(dims.box * 0.25),
           },
         ]}
       >
@@ -38,22 +38,26 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         />
       </View>
 
-      <Text style={[styles.wordmark, { fontSize: dims.title }]}>
-        Dispensary<Text style={styles.wordmarkAccent}>Care</Text>
-      </Text>
-
-      {showTagline && (
-        <Text style={[styles.tagline, { fontSize: dims.tagline }]}>
-          Your Health, Our Care
+      <View style={styles.textWrap}>
+        <Text style={[styles.wordmark, { fontSize: dims.title }]}>
+          Dispensary<Text style={styles.wordmarkAccent}>Care</Text>
         </Text>
-      )}
+
+        {showTagline && (
+          <Text style={[styles.tagline, { fontSize: dims.tagline }]}>
+            Your Health, Our Care
+          </Text>
+        )}
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
   },
   logoFrame: {
     backgroundColor: COLORS.surface,
@@ -61,24 +65,26 @@ const styles = StyleSheet.create({
     borderColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
     shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  textWrap: {
+    justifyContent: 'center',
   },
   wordmark: {
     fontWeight: '800',
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
     color: COLORS.text,
   },
   wordmarkAccent: {
     color: COLORS.primary,
   },
   tagline: {
-    marginTop: 4,
+    marginTop: 1,
     color: COLORS.textSecondary,
-    fontWeight: '500',
+    fontWeight: '600',
   },
 });

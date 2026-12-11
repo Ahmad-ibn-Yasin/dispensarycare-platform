@@ -17,6 +17,11 @@ from drf_spectacular.views import (
 )
 
 
+APP_VERSION = os.environ.get('DISPENSARYCARE_VERSION', '1.1.0')
+LATEST_MOBILE_VERSION = os.environ.get('LATEST_MOBILE_VERSION', '1.1.0')
+MIN_SUPPORTED_MOBILE_VERSION = os.environ.get('MIN_SUPPORTED_MOBILE_VERSION', '1.0.0')
+
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def health_check(request):
@@ -28,13 +33,17 @@ def health_check(request):
 
         return Response({
             "status": "online",
-            "database": "connected"
+            "database": "connected",
+            "version": APP_VERSION,
+            "latest_mobile_version": LATEST_MOBILE_VERSION,
+            "min_supported_mobile_version": MIN_SUPPORTED_MOBILE_VERSION,
         })
 
     except Exception:
         return Response({
             "status": "error",
-            "database": "disconnected"
+            "database": "disconnected",
+            "version": APP_VERSION,
         }, status=503)
 
 

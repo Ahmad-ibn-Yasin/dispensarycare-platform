@@ -137,6 +137,7 @@ class PublicMedicineSerializer(serializers.ModelSerializer):
     availability_status = serializers.SerializerMethodField()
     min_price = serializers.SerializerMethodField()
     max_price = serializers.SerializerMethodField()
+    distance_km = serializers.SerializerMethodField()
 
     class Meta:
         model = Medicine
@@ -162,8 +163,12 @@ class PublicMedicineSerializer(serializers.ModelSerializer):
             'availability_status',
             'min_price',
             'max_price',
+            'distance_km',
             'batches',
         ]
+
+    def get_distance_km(self, obj):
+        return getattr(obj, 'distance_km', None)
 
     def _active_batches(self, obj):
         return [b for b in obj.batches.all() if b.is_active]

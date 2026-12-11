@@ -5,6 +5,7 @@ import {
   CheckCircle, ExternalLink
 } from 'lucide-react';
 import apiClient from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { PharmacyLocationMap } from './PharmacyLocationMap';
 import type { PharmacySummary } from '../types';
 
@@ -27,8 +28,9 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
   onNavigate,
   onOpenRegisterPharmacy,
 }) => {
+  const { user } = useAuth();
   const [query, setQuery] = useState('');
-  const [city, setCity] = useState('ALL');
+  const [city, setCity] = useState(() => user?.city || 'ALL');
   const [area, setArea] = useState('ALL');
   const [radius, setRadius] = useState(0);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
@@ -44,6 +46,7 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
     navigator.geolocation.getCurrentPosition(
       pos => {
         setUserCoords({ lat: parseFloat(pos.coords.latitude.toFixed(6)), lng: parseFloat(pos.coords.longitude.toFixed(6)) });
+        setCity('ALL');
         setGeoStatus('granted');
       },
       () => setGeoStatus('denied'),
