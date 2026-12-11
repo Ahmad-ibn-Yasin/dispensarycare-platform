@@ -22,6 +22,23 @@ export function subscribePwaState(listener: Listener): () => void {
 
 export function isStandalonePwa(): boolean {
   if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const pwaParam = params.get('pwa');
+    if (pwaParam === '0') {
+      sessionStorage.removeItem('dc_pwa_mode');
+      return false;
+    }
+    if (pwaParam === '1') {
+      sessionStorage.setItem('dc_pwa_mode', '1');
+      return true;
+    }
+    if (sessionStorage.getItem('dc_pwa_mode') === '1') {
+      return true;
+    }
+  } catch {
+    // ignore storage errors
+  }
   return (
     window.matchMedia?.('(display-mode: standalone)').matches === true ||
     (window.navigator as { standalone?: boolean }).standalone === true

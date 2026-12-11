@@ -151,9 +151,7 @@ export const CustomerHomeScreen: React.FC = () => {
           <TouchableOpacity
             style={styles.updateBanner}
             onPress={() =>
-              Linking.openURL(
-                'https://github.com/Ahmad-ibn-Yasin/dispensarycare-platform/releases/latest/download/DispensaryCare.apk'
-              )
+              Linking.openURL('https://dispensarycare.vercel.app/api/app/latest-apk/')
             }
           >
             <Ionicons name="cloud-download-outline" size={16} color={COLORS.primaryDark} />

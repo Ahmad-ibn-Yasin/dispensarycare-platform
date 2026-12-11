@@ -14,6 +14,8 @@ import { SplashIntro } from './components/SplashIntro';
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { PwaManager } from './components/PwaManager';
+import { PwaMobileShell } from './components/PwaMobileShell';
+import { isStandalonePwa } from './utils/pwa';
 import {
   AboutPage,
   PharmacyPMSPage,
@@ -22,6 +24,7 @@ import {
 
 const AppContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
+  const [standaloneMode] = useState<boolean>(() => isStandalonePwa());
 
   // Track current navigation view
   const [currentView, setCurrentView] = useState<string>(() => {
@@ -274,6 +277,15 @@ const AppContent: React.FC = () => {
   const hidePublicNavbar =
     (currentView === 'dashboard' && isAuthenticated) ||
     currentView === 'admin_login';
+
+  if (standaloneMode && currentView !== 'admin_login' && currentView !== 'reset_password') {
+    return (
+      <>
+        <PwaMobileShell />
+        <PwaManager />
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F7FAF9] text-[#172B35] font-sans antialiased selection:bg-[#159B72]/20 selection:text-[#087653]">

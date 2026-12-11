@@ -2,6 +2,7 @@
 import os
 
 from django.contrib import admin
+from django.http import HttpResponseRedirect
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
@@ -47,10 +48,21 @@ def health_check(request):
         }, status=503)
 
 
+DEFAULT_PUBLIC_APK_URL = (
+    "https://expo.dev/artifacts/eas/aXfiWbo4m4_TBygtvoKcKTi1DOApgMMl0h2RtXzeIc8.apk"
+)
+
+
+def latest_apk_redirect(request):
+    target_url = os.environ.get("LATEST_APK_URL", DEFAULT_PUBLIC_APK_URL)
+    return HttpResponseRedirect(target_url)
+
+
 urlpatterns = [
     path('admin/', admin.site.urls),
 
     path('api/health/', health_check, name='health-check'),
+    path('api/app/latest-apk/', latest_apk_redirect, name='latest-apk'),
 
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path(

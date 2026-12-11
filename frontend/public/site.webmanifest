@@ -3,7 +3,7 @@
   "name": "DispensaryCare",
   "short_name": "DispensaryCare",
   "description": "Find genuine medicines at verified local pharmacies across Pakistan.",
-  "start_url": "/",
+  "start_url": "/?pwa=1",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",

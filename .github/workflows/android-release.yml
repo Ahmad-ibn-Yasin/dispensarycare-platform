@@ -28,7 +28,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
@@ -47,8 +47,8 @@ jobs:
 
       - name: Build Android Preview APK via EAS & Download Artifact
         run: |
-          BUILD_JSON=$(eas build --platform android --profile preview --non-interactive --wait --json)
-          APK_URL=$(echo "$BUILD_JSON" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const item=Array.isArray(d)?d[0]:d; console.log(item.artifacts.buildUrl)")
+          eas build --platform android --profile preview --non-interactive --wait --json > /tmp/eas_build.json
+          APK_URL=$(node -e "const raw=require('fs').readFileSync('/tmp/eas_build.json','utf8'); const start=raw.search(/[\[\{]/); const d=JSON.parse(raw.slice(start)); const item=Array.isArray(d)?d[0]:d; if(!item?.artifacts?.buildUrl) process.exit(1); console.log(item.artifacts.buildUrl);")
           echo "Downloading APK from $APK_URL"
           curl -fSL "$APK_URL" -o ../DispensaryCare.apk
 
@@ -59,4 +59,5 @@ jobs:
           name: DispensaryCare Android App (Latest)
           draft: false
           prerelease: false
+          make_latest: true
           files: DispensaryCare.apk

@@ -15,7 +15,7 @@ import {
 } from '../utils/pwa';
 
 const ANDROID_APK_DOWNLOAD_URL =
-  'https://github.com/Ahmad-ibn-Yasin/dispensarycare-platform/releases/latest/download/DispensaryCare.apk';
+  'https://dispensarycare.vercel.app/api/app/latest-apk/';
 
 interface PublicHomeProps {
   onOpenCustomerLogin: () => void;
