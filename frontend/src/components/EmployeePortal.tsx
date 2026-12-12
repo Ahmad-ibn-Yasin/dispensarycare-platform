@@ -280,10 +280,10 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
     <div className="space-y-6">
       
       {/* 1. TOP SHIFT BANNER & ROLE BADGE */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
+      <div className="bg-white rounded-3xl border border-[#DCE7F0] shadow-soft p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div className="flex items-center space-x-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#172B35] to-[#159B72] text-white flex items-center justify-center font-bold shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#1E4356] to-[#159B72] text-white flex items-center justify-center font-bold shadow-xs">
               {employeeRole === 'CASHIER' && <ShoppingCart className="w-6 h-6" />}
               {employeeRole === 'PHARMACIST' && <Pill className="w-6 h-6" />}
               {employeeRole === 'INVENTORY_MANAGER' && <Package className="w-6 h-6" />}

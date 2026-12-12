@@ -222,11 +222,11 @@
   gap: 0.5rem;
   padding: 0.65rem 1.5rem;
   background: white;
-  color: #172B35;
-  font-weight: 600;
+  color: #0E3A5D;
+  font-weight: 700;
   font-size: 0.8125rem;
-  border-radius: 0.75rem;
-  border: 1.5px solid #E2E8F0;
+  border-radius: 9999px;
+  border: 1.5px solid #DCE7F0;
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -260,7 +260,7 @@
 .section-heading {
   font-family: 'Plus Jakarta Sans', sans-serif;
   font-weight: 800;
-  color: #172B35;
+  color: #0E3A5D;
   line-height: 1.2;
   letter-spacing: -0.02em;
 }

@@ -465,7 +465,7 @@ export const PwaMobileShell: React.FC = () => {
         {activeTab === 'home' && (
           <>
             {/* Branded Hero Card */}
-            <div className="rounded-3xl bg-gradient-to-br from-[#159B72] to-[#087653] p-4 text-white shadow-md">
+            <div className="rounded-3xl bg-gradient-to-br from-[#0E3A5D] via-[#159B72] to-[#087653] p-4 text-white shadow-md">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-xs font-medium text-emerald-100">Hello, {firstName}</span>
                 <button
