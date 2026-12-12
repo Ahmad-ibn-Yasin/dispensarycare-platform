@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import apiClient from '../api/client';
 import type { PharmacySummary } from '../types';
+import { isPharmacyOpenNow } from '../utils/pharmacyHours';
 import { PharmacyLocationMap } from './PharmacyLocationMap';
 
 interface CustomerMarketplaceProps {
@@ -33,6 +34,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCity, setSelectedCity] = useState<string>('ALL');
   const [selectedRadius, setSelectedRadius] = useState<number | 'ALL'>('ALL');
+  const [openStatusFilter, setOpenStatusFilter] = useState<'ALL' | 'OPEN' | 'CLOSED'>('ALL');
   const [viewMode, setViewMode] = useState<'both' | 'map' | 'cards'>('both');
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(null);
 
@@ -120,6 +122,12 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
     setGeoStatus('granted');
     setGeoErrorMsg(null);
   };
+
+  const displayedPharmacies = pharmacies.filter((p) => {
+    if (openStatusFilter === 'ALL') return true;
+    const open = isPharmacyOpenNow(p.opening_time, p.closing_time);
+    return openStatusFilter === 'OPEN' ? open : !open;
+  });
 
   return (
     <div className="space-y-6">
@@ -257,7 +265,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
             </select>
           </div>
 
-          {/* View Mode Toggle */}
+          {/* View Mode Toggle + Open Now / Closed Filter */}
           <div className="md:col-span-2 flex items-center bg-[#F7FAF9] border border-slate-200 rounded-xl p-1">
             <button
               onClick={() => setViewMode('both')}
@@ -289,6 +297,31 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
           </div>
 
         </div>
+
+        {/* Open Now / Closed Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-bold text-[#64748B]">Store Hours:</span>
+            <div className="inline-flex bg-[#F7FAF9] border border-slate-200 rounded-xl p-0.5 font-bold">
+              {(['ALL', 'OPEN', 'CLOSED'] as const).map((statusOpt) => (
+                <button
+                  key={statusOpt}
+                  type="button"
+                  onClick={() => setOpenStatusFilter(statusOpt)}
+                  className={`px-3 py-1 rounded-lg text-xs transition ${
+                    openStatusFilter === statusOpt
+                      ? statusOpt === 'CLOSED'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-[#159B72] text-white'
+                      : 'text-[#64748B] hover:text-[#172B35]'
+                  }`}
+                >
+                  {statusOpt === 'ALL' ? 'All' : statusOpt === 'OPEN' ? 'Open Now' : 'Closed'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Error Feedback */}
@@ -302,7 +335,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
       {/* Results Counter */}
       <div className="flex items-center justify-between text-xs text-[#718096] px-1">
         <span>
-          Showing <strong className="text-[#172B35]">{pharmacies.length}</strong> verified {pharmacies.length === 1 ? 'pharmacy' : 'pharmacies'}
+          Showing <strong className="text-[#172B35]">{displayedPharmacies.length}</strong> verified {displayedPharmacies.length === 1 ? 'pharmacy' : 'pharmacies'}
           {userCoords ? ' sorted by proximity' : ''}
         </span>
         <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-medium">
@@ -316,17 +349,17 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
           <RefreshCw className="w-8 h-8 text-[#159B72] animate-spin mx-auto" />
           <p className="text-xs text-[#718096] font-medium">Connecting to live marketplace directory...</p>
         </div>
-      ) : pharmacies.length === 0 ? (
+      ) : displayedPharmacies.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
           <Building2 className="w-10 h-10 text-slate-300 mx-auto" />
           <h4 className="font-bold text-sm text-[#172B35]">No Verified Pharmacies Found</h4>
           <p className="text-xs text-[#718096] max-w-sm mx-auto">
             {searchQuery 
               ? `No pharmacies match "${searchQuery}". Try a different keyword or expand radius.` 
-              : 'No verified pharmacies match your selected location and radius filters.'}
+              : 'No verified pharmacies match your selected location, hours, and radius filters.'}
           </p>
           <button
-            onClick={() => { setSearchQuery(''); setSelectedCity('ALL'); setSelectedRadius('ALL'); }}
+            onClick={() => { setSearchQuery(''); setSelectedCity('ALL'); setSelectedRadius('ALL'); setOpenStatusFilter('ALL'); }}
             className="text-xs font-bold text-[#159B72] hover:underline"
           >
             Reset All Filters
@@ -350,10 +383,10 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
 
               <div className="rounded-xl overflow-hidden border border-slate-200">
                 <PharmacyLocationMap
-                  centerLat={userCoords?.lat || (pharmacies[0]?.latitude ? Number(pharmacies[0].latitude) : 32.5833)}
-                  centerLng={userCoords?.lng || (pharmacies[0]?.longitude ? Number(pharmacies[0].longitude) : 71.5333)}
+                  centerLat={userCoords?.lat || (displayedPharmacies[0]?.latitude ? Number(displayedPharmacies[0].latitude) : 32.5833)}
+                  centerLng={userCoords?.lng || (displayedPharmacies[0]?.longitude ? Number(displayedPharmacies[0].longitude) : 71.5333)}
                   zoom={userCoords ? 13 : 12}
-                  pharmacies={pharmacies}
+                  pharmacies={displayedPharmacies}
                   userLocation={userCoords}
                   selectedPharmacyId={selectedPharmacyId}
                   onSelectPharmacy={(p) => {
@@ -369,7 +402,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
           {/* CARDS LIST VIEW (When active) */}
           {(viewMode === 'cards' || viewMode === 'both') && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {pharmacies.map((pharmacy) => {
+              {displayedPharmacies.map((pharmacy) => {
                 const isSelected = selectedPharmacyId === pharmacy.id;
                 const directionsUrl = pharmacy.latitude && pharmacy.longitude 
                   ? `https://www.google.com/maps/dir/?api=1&destination=${pharmacy.latitude},${pharmacy.longitude}`

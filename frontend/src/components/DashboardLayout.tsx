@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Building2, 
   ShoppingBag, 
@@ -17,6 +17,7 @@ import {
   BarChart3
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 import { BrandLogo } from './Navbar';
 import { SuperAdminPortal } from './SuperAdminPortal';
 import { PharmacyOwnerPortal } from './PharmacyOwnerPortal';
@@ -29,6 +30,23 @@ interface DashboardLayoutProps {
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome }) => {
   const { user, role, logout } = useAuth();
+  const { totalItems } = useCart();
+  const [portalCartCount, setPortalCartCount] = useState<number>(totalItems);
+
+  useEffect(() => {
+    setPortalCartCount(totalItems);
+  }, [totalItems]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const custom = e as CustomEvent<number>;
+      if (typeof custom.detail === 'number') {
+        setPortalCartCount(custom.detail);
+      }
+    };
+    window.addEventListener('dc:customer-cart-count', handler);
+    return () => window.removeEventListener('dc:customer-cart-count', handler);
+  }, []);
 
   const isSuperAdmin = role === 'SUPERADMIN';
   const isOwner = role === 'PHARMACY_OWNER';
@@ -526,15 +544,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
             </>
           )}
 
-          {/* CUSTOMER NAVIGATION (Left Sidebar) */}
+          {/* CUSTOMER NAVIGATION (Left Sidebar: Home, My Orders, My Profile) */}
           {isCustomer && (
             <>
               {[
                 { id: 'home', label: 'Home', Icon: Home },
-                { id: 'medicines', label: 'Find Medicines', Icon: Pill },
-                { id: 'nearby', label: 'Nearby Pharmacies', Icon: Building2 },
                 { id: 'orders', label: 'My Orders', Icon: Package },
-                { id: 'cart', label: 'Shopping Cart', Icon: ShoppingCart },
                 { id: 'profile', label: 'My Profile', Icon: Users },
               ].map(({ id, label, Icon }) => (
                 <button
@@ -629,10 +644,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
               {isCustomer && (
                 <>
                   <button onClick={() => handleMenuSelect('home')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'home' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Home</button>
-                  <button onClick={() => handleMenuSelect('medicines')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'medicines' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Find Medicines</button>
-                  <button onClick={() => handleMenuSelect('nearby')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'nearby' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Nearby Pharmacies</button>
                   <button onClick={() => handleMenuSelect('orders')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>My Orders</button>
-                  <button onClick={() => handleMenuSelect('cart')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'cart' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Shopping Cart</button>
                   <button onClick={() => handleMenuSelect('profile')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'profile' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>My Profile</button>
                 </>
               )}
@@ -686,6 +698,24 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
           </div>
 
           <div className="flex items-center space-x-3">
+            {isCustomer && (
+              <button
+                onClick={() => handleMenuSelect('cart')}
+                className={`relative p-2 rounded-xl border transition ${
+                  activeMenu === 'cart'
+                    ? 'bg-[#EBF9F3] border-[#159B72] text-[#087653]'
+                    : 'border-slate-200 text-[#172B35] hover:border-[#159B72] hover:text-[#159B72]'
+                }`}
+                aria-label="Shopping Cart"
+                title="Open Shopping Cart"
+              >
+                <ShoppingCart className="w-5 h-5" />
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">
+                  {portalCartCount}
+                </span>
+              </button>
+            )}
+
             <button
               onClick={onNavigateHome}
               className="text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-[#172B35] transition hidden sm:inline-block"

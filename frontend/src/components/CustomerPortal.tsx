@@ -48,19 +48,40 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   const { user, logout, refreshProfile } = useAuth();
   
   // 6 Primary Tabs (Controlled via DashboardLayout Left Sidebar)
-  const validTabs = ['home', 'medicines', 'nearby', 'orders', 'cart', 'profile'] as const;
-  const normalizedInitial = validTabs.includes(activeSection as any) ? (activeSection as any) : 'home';
-  const [activeTab, setActiveTabState] = useState<'home' | 'medicines' | 'nearby' | 'orders' | 'cart' | 'profile'>(normalizedInitial);
+  const validTabs = ['home', 'orders', 'cart', 'profile'] as const;
+  const resolveTab = (sec: string): 'home' | 'orders' | 'cart' | 'profile' => {
+    if (sec === 'orders' || sec === 'cart' || sec === 'profile') return sec;
+    return 'home';
+  };
+  const [activeTab, setActiveTabState] = useState<'home' | 'orders' | 'cart' | 'profile'>(() => resolveTab(activeSection));
+  const [homeMode, setHomeMode] = useState<'medicines' | 'pharmacies'>(() =>
+    activeSection === 'nearby' ? 'pharmacies' : 'medicines'
+  );
+  const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (validTabs.includes(activeSection as any)) {
-      setActiveTabState(activeSection as any);
-    }
+    setActiveTabState(resolveTab(activeSection));
+    if (activeSection === 'nearby') setHomeMode('pharmacies');
+    if (activeSection === 'medicines') setHomeMode('medicines');
   }, [activeSection]);
 
   const setActiveTab = (tab: 'home' | 'medicines' | 'nearby' | 'orders' | 'cart' | 'profile') => {
-    setActiveTabState(tab);
-    if (onSelectSection) onSelectSection(tab);
+    if (tab === 'nearby') {
+      setActiveTabState('home');
+      setHomeMode('pharmacies');
+      if (onSelectSection) onSelectSection('home');
+      return;
+    }
+    if (tab === 'medicines') {
+      setActiveTabState('home');
+      setHomeMode('medicines');
+      if (onSelectSection) onSelectSection('home');
+      return;
+    }
+    if (validTabs.includes(tab as any)) {
+      setActiveTabState(tab as any);
+      if (onSelectSection) onSelectSection(tab);
+    }
   };
   
   // Medicine catalog state
@@ -72,6 +93,11 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   const [cart, setCart] = useState<CartItem[]>([
     { medicine: MOCK_MEDICINES[0], selectedPharmacyId: 1, quantity: 2 }
   ]);
+
+  useEffect(() => {
+    const count = cart.reduce((n, i) => n + i.quantity, 0);
+    window.dispatchEvent(new CustomEvent('dc:customer-cart-count', { detail: count }));
+  }, [cart]);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState<boolean>(false);
   const [fulfillmentType, setFulfillmentType] = useState<'PICKUP' | 'COD'>('PICKUP');
   const [deliveryAddress, setDeliveryAddress] = useState<string>(user?.address || 'DHQ Road, Mianwali');
@@ -363,55 +389,56 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
         </div>
       )}
       
-      {/* Customer Header & Navigation Tabs */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#087653] to-[#159B72] text-white flex items-center justify-center font-bold shadow-xs">
-              <ShoppingBag className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h2 className="text-xl font-black text-[#172B35]">DispensaryCare Marketplace</h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#159B72]/10 text-[#087653]">
-                  Customer Portal
-                </span>
-              </div>
-              <p className="text-xs text-[#718096]">
-                Find authentic community pharmacies, compare medicine prices, and order with cash payment.
-              </p>
-            </div>
-          </div>
-
-          {/* Location Pill & Cart Shortcut */}
-          <div className="flex items-center space-x-3 self-start md:self-auto">
-            <div 
-              onClick={() => setActiveTab('nearby')}
-              className="cursor-pointer flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-[#F7FAF9] border border-slate-200 text-xs text-[#172B35] hover:border-[#159B72] transition"
-              title="Click to view Nearby Pharmacies on Map"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#159B72]" />
-              <span className="font-semibold">{userLocationName}</span>
-              <span className="text-[10px] text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-sm font-bold">GPS</span>
-            </div>
-
-            <button
-              onClick={() => setActiveTab('cart')}
-              className="flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] text-xs font-bold text-white transition shadow-xs"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span>Cart ({cart.reduce((n, i) => n + i.quantity, 0)})</span>
-              <span className="bg-white/20 px-2 py-0.5 rounded-full text-[11px]">
-                Rs {cartSubtotal}
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 1: HOME TAB */}
+      {/* SECTION 1: UNIFIED HOME (Top-Center Switch: Search Medicines | Find Pharmacies) */}
       {activeTab === 'home' && (
         <div className="space-y-6">
+          {/* Top-Center Mode Switch */}
+          <div className="flex justify-center">
+            <div
+              role="tablist"
+              aria-label="Customer Home Mode"
+              className="inline-flex p-1.5 rounded-full bg-white border border-slate-200/90 shadow-soft"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={homeMode === 'medicines'}
+                onClick={() => setHomeMode('medicines')}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold transition ${
+                  homeMode === 'medicines'
+                    ? 'bg-[#159B72] text-white shadow-brand'
+                    : 'text-[#64748B] hover:text-[#172B35]'
+                }`}
+              >
+                <Search className="w-4 h-4" />
+                <span>Search Medicines</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={homeMode === 'pharmacies'}
+                onClick={() => setHomeMode('pharmacies')}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold transition ${
+                  homeMode === 'pharmacies'
+                    ? 'bg-[#159B72] text-white shadow-brand'
+                    : 'text-[#64748B] hover:text-[#172B35]'
+                }`}
+              >
+                <Building2 className="w-4 h-4" />
+                <span>Find Pharmacies</span>
+              </button>
+            </div>
+          </div>
+
+          {homeMode === 'pharmacies' ? (
+            <CustomerMarketplace
+              onSelectPharmacy={(pharm) => {
+                setUserLocationName(pharm.city || userLocationName);
+                setHomeMode('medicines');
+              }}
+            />
+          ) : (
+          <div className="space-y-6">
           
           {/* Quick Search & Location Showcase Hero */}
           <div className="rounded-3xl bg-gradient-to-br from-[#172B35] to-[#087653] p-6 sm:p-8 text-white shadow-soft relative overflow-hidden">
@@ -422,7 +449,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-snug">
-                Verified Chemists & Genuine Medicines Near You
+                Verified Chemists &amp; Genuine Medicines Near You
               </h1>
 
               <p className="text-xs sm:text-sm text-emerald-100 opacity-90 leading-relaxed">
@@ -437,14 +464,18 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                     type="text"
                     value={searchMedicine}
                     onChange={(e) => setSearchMedicine(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && setActiveTab('medicines')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        document.getElementById('dc-customer-med-catalog')?.scrollIntoView({ behavior: 'smooth' });
+                      }
+                    }}
                     placeholder="Search medicine (e.g. Panadol, Augmentin)..."
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white text-[#172B35] text-xs font-medium focus:outline-hidden shadow-sm"
+                    className="w-full pl-10 pr-4 py-3 rounded-full bg-white text-[#172B35] text-xs font-medium focus:outline-hidden shadow-sm"
                   />
                 </div>
                 <button
-                  onClick={() => setActiveTab('medicines')}
-                  className="px-6 py-3 rounded-2xl bg-[#159B72] hover:bg-[#12A89D] text-white text-xs font-bold transition shadow-xs flex items-center justify-center space-x-1.5"
+                  onClick={() => document.getElementById('dc-customer-med-catalog')?.scrollIntoView({ behavior: 'smooth' })}
+                  className="px-6 py-3 rounded-full bg-[#159B72] hover:bg-[#12A89D] text-white text-xs font-bold transition shadow-xs flex items-center justify-center space-x-1.5"
                 >
                   <span>Search Catalog</span>
                   <ArrowRight className="w-4 h-4" />
@@ -637,22 +668,17 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
             </div>
           </div>
 
-        </div>
-      )}
-
-      {/* SECTION 2: MEDICINES CATALOG & PRICING TAB */}
-      {activeTab === 'medicines' && (
-        <div className="space-y-5">
-          {/* Search & Filter Bar */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="md:col-span-8 relative">
-                <Search className="w-4 h-4 text-[#718096] absolute left-3.5 top-1/2 transform -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchMedicine}
-                  onChange={(e) => setSearchMedicine(e.target.value)}
-                  placeholder="Search medicine by brand (e.g. Panadol, Augmentin), generic formula, or maker..."
+          {/* Inline Medicine Catalog & Pricing Section (Unified into Home) */}
+          <div id="dc-customer-med-catalog" className="space-y-5 pt-2">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div className="md:col-span-8 relative">
+                  <Search className="w-4 h-4 text-[#718096] absolute left-3.5 top-1/2 transform -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchMedicine}
+                    onChange={(e) => setSearchMedicine(e.target.value)}
+                    placeholder="Search medicine by brand (e.g. Panadol, Augmentin), generic formula, or maker..."
                   className="w-full pl-10 pr-4 py-2.5 text-xs bg-[#F7FAF9] border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#159B72]/30 focus:border-[#159B72]"
                 />
               </div>
@@ -766,133 +792,167 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                 </div>
               );
             })}
+            </div>
           </div>
+          </div>
+          )}
         </div>
       )}
 
-      {/* SECTION 3: NEARBY PHARMACIES (MAP & LOCATION DISCOVERY) */}
-      {activeTab === 'nearby' && (
-        <CustomerMarketplace 
-          onSelectPharmacy={(pharm) => {
-            alert(`Selected ${pharm.name}. You can compare this chemist's medicines in the Medicines tab.`);
-          }}
-        />
-      )}
-
-      {/* SECTION 4: MY ORDERS & TRACKING TAB */}
+      {/* SECTION 4: MY ORDERS & INTERACTIVE TRACKING TIMELINE */}
       {activeTab === 'orders' && (
-        <div className="space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 flex items-center justify-between">
+        <div className="space-y-6">
+          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="font-bold text-base text-[#172B35]">Your Orders & Active Prescriptions</h3>
-              <p className="text-xs text-[#718096]">Live 7-stage order lifecycle with real-time stock reservation tracking.</p>
+              <h3 className="font-extrabold text-xl text-[#172B35]">My Orders</h3>
+              <p className="text-sm text-[#64748B] mt-0.5">
+                Track every stage of your pharmacy order from confirmation call to handover.
+              </p>
             </div>
             <button
               onClick={fetchCustomerOrders}
               disabled={ordersLoading}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50 transition"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-slate-200 text-sm font-bold text-[#172B35] hover:bg-[#EBF9F3] hover:border-[#159B72] transition self-start sm:self-auto"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? 'animate-spin text-[#159B72]' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${ordersLoading ? 'animate-spin text-[#159B72]' : ''}`} />
               <span>Refresh Orders</span>
             </button>
           </div>
 
           <div className="space-y-4">
             {allOrdersList.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
-                <Package className="w-10 h-10 text-slate-300 mx-auto" />
-                <h4 className="font-bold text-sm text-[#172B35]">No Orders Placed Yet</h4>
-                <p className="text-xs text-[#718096]">Search medications or browse verified pharmacies to place your first cash order.</p>
+              <div className="bg-white rounded-3xl border border-slate-200/80 p-12 text-center space-y-3">
+                <Package className="w-12 h-12 text-slate-300 mx-auto" />
+                <h4 className="font-extrabold text-lg text-[#172B35]">No Orders Placed Yet</h4>
+                <p className="text-sm text-[#64748B]">
+                  Search medications or browse verified pharmacies to place your first cash order.
+                </p>
                 <button
-                  onClick={() => setActiveTab('medicines')}
-                  className="px-4 py-2 rounded-xl bg-[#159B72] text-white text-xs font-bold"
+                  onClick={() => setActiveTab('home')}
+                  className="px-6 py-2.5 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-sm font-bold transition"
                 >
                   Browse Medicines
                 </button>
               </div>
             ) : (
               allOrdersList.map((ord) => {
-                const statusPills: Record<string, { label: string; color: string }> = {
-                  PENDING_PHONE_CONFIRMATION: { label: 'Pending Phone Confirmation', color: 'bg-amber-50 text-amber-900 border-amber-300 font-bold' },
-                  PENDING: { label: 'Order Placed (Awaiting Chemist)', color: 'bg-amber-50 text-amber-800 border-amber-200' },
-                  PENDING_CONFIRMATION: { label: 'Order Placed (Awaiting Chemist)', color: 'bg-amber-50 text-amber-800 border-amber-200' },
-                  ACCEPTED: { label: 'Accepted (Stock Reserved)', color: 'bg-blue-50 text-blue-800 border-blue-200' },
-                  CONFIRMED: { label: 'Confirmed (Stock Reserved)', color: 'bg-emerald-50 text-emerald-800 border-emerald-200 font-bold' },
-                  PREPARING: { label: 'Chemist Preparing Batch', color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
-                  READY_FOR_PICKUP: { label: 'Ready for Counter Pickup', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-                  OUT_FOR_DELIVERY: { label: 'Rider Out for Delivery', color: 'bg-purple-50 text-purple-800 border-purple-200' },
-                  COMPLETED: { label: 'Handover Completed & Paid', color: 'bg-slate-100 text-slate-700 border-slate-200' },
-                  DELIVERED: { label: 'Delivered & Paid', color: 'bg-slate-100 text-slate-700 border-slate-200' },
-                  REJECTED: { label: 'Order Rejected', color: 'bg-rose-50 text-rose-800 border-rose-200' },
-                  CANCELLED: { label: 'Order Cancelled', color: 'bg-gray-100 text-gray-700 border-gray-200' }
+                const statusPills: Record<string, { label: string; color: string; stepIndex: number }> = {
+                  PENDING_PHONE_CONFIRMATION: { label: 'Pending Phone Confirmation', color: 'bg-amber-50 text-amber-900 border-amber-300', stepIndex: 0 },
+                  PENDING: { label: 'Order Placed (Awaiting Chemist)', color: 'bg-amber-50 text-amber-800 border-amber-200', stepIndex: 0 },
+                  PENDING_CONFIRMATION: { label: 'Order Placed (Awaiting Chemist)', color: 'bg-amber-50 text-amber-800 border-amber-200', stepIndex: 0 },
+                  ACCEPTED: { label: 'Accepted (Stock Reserved)', color: 'bg-blue-50 text-blue-800 border-blue-200', stepIndex: 1 },
+                  CONFIRMED: { label: 'Confirmed (Stock Reserved)', color: 'bg-emerald-50 text-emerald-800 border-emerald-200', stepIndex: 1 },
+                  PREPARING: { label: 'Chemist Preparing Batch', color: 'bg-indigo-50 text-indigo-800 border-indigo-200', stepIndex: 1 },
+                  READY_FOR_PICKUP: { label: 'Ready for Counter Pickup', color: 'bg-emerald-50 text-emerald-800 border-emerald-200', stepIndex: 2 },
+                  OUT_FOR_DELIVERY: { label: 'Rider Out for Delivery', color: 'bg-purple-50 text-purple-800 border-purple-200', stepIndex: 2 },
+                  COMPLETED: { label: 'Handover Completed & Paid', color: 'bg-[#EBF9F3] text-[#087653] border-[#159B72]/30', stepIndex: 3 },
+                  DELIVERED: { label: 'Delivered & Paid', color: 'bg-[#EBF9F3] text-[#087653] border-[#159B72]/30', stepIndex: 3 },
+                  REJECTED: { label: 'Order Rejected', color: 'bg-rose-50 text-rose-800 border-rose-200', stepIndex: -1 },
+                  CANCELLED: { label: 'Order Cancelled', color: 'bg-slate-100 text-slate-700 border-slate-200', stepIndex: -1 },
                 };
 
-                const currentStatus = statusPills[ord.status] || { label: ord.status, color: 'bg-slate-100 text-slate-700 border-slate-200' };
+                const currentStatus = statusPills[ord.status] || { label: ord.status, color: 'bg-slate-100 text-slate-700 border-slate-200', stepIndex: 0 };
                 const isFulfillmentCOD = ord.fulfillment_type === 'COD' || ord.fulfillment_type === 'HOME_DELIVERY';
                 const createdDateStr = ord.created_at?.includes('T') ? new Date(ord.created_at).toLocaleString() : ord.created_at;
+                const isExpanded = expandedOrderId === ord.id;
+                const timelineSteps = [
+                  { title: 'Order Placed', desc: 'Sent to pharmacy for verification call' },
+                  { title: 'Verified & Stock Reserved', desc: 'Chemist confirmed order & locked FEFO batch' },
+                  { title: isFulfillmentCOD ? 'Out for Delivery' : 'Ready for Pickup', desc: isFulfillmentCOD ? 'Rider dispatched to your address' : 'Packed and waiting at pharmacy counter' },
+                  { title: 'Completed & Cash Paid', desc: 'Medicine handed over safely' },
+                ];
 
                 return (
-                  <div key={ord.id} className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                      <div>
-                        <div className="flex items-center space-x-2">
-                          <span className="font-black text-sm text-[#172B35]">{ord.order_number}</span>
-                          <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${currentStatus.color}`}>
+                  <div key={ord.id} className="bg-white rounded-3xl border border-slate-200/80 shadow-soft p-6 space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="font-extrabold text-base sm:text-lg text-[#172B35]">{ord.order_number}</span>
+                          <span className={`text-xs font-bold px-3 py-1 rounded-full border ${currentStatus.color}`}>
                             {currentStatus.label}
                           </span>
                         </div>
-                        <p className="text-xs text-[#718096]">
-                          Chemist: <strong className="text-[#172B35]">{ord.pharmacy_name}</strong> • {createdDateStr}
+                        <p className="text-sm text-[#64748B]">
+                          Pharmacy: <strong className="text-[#172B35]">{ord.pharmacy_name}</strong> · {createdDateStr}
                         </p>
                       </div>
 
-                      <div className="text-right">
-                        <span className="text-base font-black text-[#159B72]">PKR {ord.total_amount}</span>
-                        <span className="text-[10px] text-[#718096] block uppercase font-semibold">
+                      <div className="sm:text-right">
+                        <span className="text-xl font-black text-[#159B72]">PKR {ord.total_amount}</span>
+                        <span className="text-xs text-[#64748B] block font-semibold">
                           {isFulfillmentCOD ? 'Cash on Delivery (COD)' : 'In-Store Pickup'}
                         </span>
                       </div>
                     </div>
 
-                    {/* Phone Confirmation Pending Notice */}
                     {ord.status === 'PENDING_PHONE_CONFIRMATION' && (
-                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start space-x-2.5">
-                        <Phone className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900 flex items-start gap-3">
+                        <Phone className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                         <div className="space-y-0.5">
                           <span className="font-bold block">Verification Call in Progress</span>
-                          <p className="text-[11px] text-amber-800">
-                            Pharmacy staff will call you at <strong className="font-mono font-semibold">{ord.contact_phone || ord.customer_phone}</strong> to confirm your order details and reserve medicine stock.
+                          <p className="text-xs sm:text-sm text-amber-800">
+                            Pharmacy staff will call <strong className="font-mono">{ord.contact_phone || ord.customer_phone}</strong> to confirm your order and reserve stock.
                           </p>
                         </div>
                       </div>
                     )}
 
-                    {/* Visual 4-Step Progress Flow */}
-                    <div className="grid grid-cols-4 gap-2 pt-1 text-center">
-                      <div className="space-y-1">
-                        <div className="h-1.5 rounded-full bg-[#159B72]" />
-                        <span className="text-[10px] font-semibold text-[#172B35] block">Placed</span>
+                    {/* Progress Bar */}
+                    {currentStatus.stepIndex >= 0 && (
+                      <div className="grid grid-cols-4 gap-2.5 text-center">
+                        {timelineSteps.map((st, idx) => (
+                          <div key={st.title} className="space-y-1.5">
+                            <div className={`h-2 rounded-full transition-all ${idx <= currentStatus.stepIndex ? 'bg-[#159B72]' : 'bg-slate-200'}`} />
+                            <span className={`text-xs font-bold block ${idx <= currentStatus.stepIndex ? 'text-[#172B35]' : 'text-[#718096]'}`}>
+                              {st.title}
+                            </span>
+                          </div>
+                        ))}
                       </div>
-                      <div className="space-y-1">
-                        <div className={`h-1.5 rounded-full ${['ACCEPTED', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED'].includes(ord.status) ? 'bg-[#159B72]' : 'bg-slate-200'}`} />
-                        <span className="text-[10px] font-semibold text-[#718096] block">Verified & Reserved</span>
-                      </div>
-                      <div className="space-y-1">
-                        <div className={`h-1.5 rounded-full ${['READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED'].includes(ord.status) ? 'bg-[#159B72]' : 'bg-slate-200'}`} />
-                        <span className="text-[10px] font-semibold text-[#718096] block">Ready / Handover</span>
-                      </div>
-                      <div className="space-y-1">
-                        <div className={`h-1.5 rounded-full ${['COMPLETED', 'DELIVERED'].includes(ord.status) ? 'bg-[#159B72]' : 'bg-slate-200'}`} />
-                        <span className="text-[10px] font-semibold text-[#718096] block">Cash Collected</span>
-                      </div>
-                    </div>
+                    )}
 
-                    {/* Items summary */}
-                    <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                      <span className="text-[#718096]">
+                    {/* Interactive Tracking Timeline Toggle */}
+                    {isExpanded && (
+                      <div className="bg-[#F5FAF8] rounded-2xl border border-[#D3EFE3] p-4 space-y-3">
+                        <p className="text-xs font-extrabold uppercase tracking-wider text-[#087653]">
+                          Live Order Timeline
+                        </p>
+                        <div className="space-y-3">
+                          {timelineSteps.map((st, idx) => {
+                            const done = currentStatus.stepIndex >= idx;
+                            return (
+                              <div key={st.title} className="flex items-start gap-3">
+                                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                                  done ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-300 text-slate-400'
+                                }`}>
+                                  {done ? <Check className="w-3.5 h-3.5" /> : idx + 1}
+                                </div>
+                                <div>
+                                  <p className={`text-sm font-bold ${done ? 'text-[#172B35]' : 'text-[#718096]'}`}>
+                                    {st.title}
+                                  </p>
+                                  <p className="text-xs text-[#64748B]">{st.desc}</p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Items summary & Actions */}
+                    <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+                      <span className="text-[#475569] font-medium">
                         {ord.items?.map((i: any) => `${i.quantity}x ${i.medicine_name}`).join(', ')}
                       </span>
-                      <div className="flex items-center space-x-3 self-end sm:self-auto">
+                      <div className="flex flex-wrap items-center gap-3 self-end sm:self-auto">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedOrderId(isExpanded ? null : ord.id)}
+                          className="px-3.5 py-1.5 rounded-full bg-[#EBF9F3] text-[#087653] hover:bg-[#159B72]/15 font-bold text-xs transition"
+                        >
+                          {isExpanded ? 'Hide Timeline' : 'Track Timeline'}
+                        </button>
                         {(ord.status === 'PENDING' || ord.status === 'PENDING_CONFIRMATION' || ord.status === 'PENDING_PHONE_CONFIRMATION') && (
                           <button
                             onClick={() => handleCancelOrder(ord.id)}
@@ -903,7 +963,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                         )}
                         <button
                           onClick={() => setSelectedOrderDetails(ord)}
-                          className="text-[#159B72] hover:underline font-bold"
+                          className="text-[#159B72] hover:underline font-bold text-xs"
                         >
                           View Receipt Details →
                         </button>
