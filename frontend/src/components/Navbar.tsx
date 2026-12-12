@@ -224,12 +224,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {/* Pharmacy Sign In — Owners & Employees */}
                 <button
                   onClick={onOpenPharmacyLogin}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-white hover:bg-slate-50 text-[#172B35] border border-slate-300 transition-all duration-150 whitespace-nowrap"
+                  className="hidden sm:flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-white hover:bg-slate-50 text-[#172B35] border border-slate-300 transition-all duration-150 whitespace-nowrap"
                   title="Sign in for Pharmacy Owners & Staff"
                 >
                   <Building2 className="w-3.5 h-3.5 text-[#159B72] shrink-0" />
-                  <span className="hidden sm:inline">Pharmacy Sign In</span>
-                  <span className="sm:hidden">Pharmacy</span>
+                  <span>Pharmacy Sign In</span>
                 </button>
               </div>
             )}
