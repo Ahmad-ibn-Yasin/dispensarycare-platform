@@ -943,7 +943,7 @@ export const PwaMobileShell: React.FC = () => {
               )}
               <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
                 <a
-                  href="/contact"
+                  href="/?view=contact&pwa=0"
                   className="w-full py-2.5 rounded-xl bg-[#E8F7F2] text-[#087653] text-xs font-bold text-center"
                 >
                   Contact Support (dispensarycare@gmail.com)

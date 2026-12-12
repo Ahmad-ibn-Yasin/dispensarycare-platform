@@ -46,6 +46,9 @@ const AppContent: React.FC = () => {
       if (window.location.search.includes('view=medicines') || window.location.search.includes('search=')) {
         return 'medicines';
       }
+      if (window.location.search.includes('view=contact')) {
+        return 'contact';
+      }
       if (path !== '/') {
         return 'not_found';
       }
@@ -132,8 +135,8 @@ const AppContent: React.FC = () => {
           : '/?view=medicines';
         window.history.pushState(null, '', nextUrl);
       } else if (view === 'contact') {
-        if (window.location.pathname !== '/contact') {
-          window.history.pushState(null, '', '/contact');
+        if (!window.location.search.includes('view=contact')) {
+          window.history.pushState(null, '', '/?view=contact');
         }
       } else if (window.location.pathname !== '/' || window.location.search) {
         window.history.pushState(null, '', '/');
