@@ -3,8 +3,7 @@ import { useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { Navbar } from './components/Navbar';
 import { PublicHome } from './components/PublicHome';
-import { FindMedicinePage } from './components/FindMedicinePage';
-import { FindPharmacyPage } from './components/FindPharmacyPage';
+import { DiscoverPage } from './components/DiscoverPage';
 import { DashboardLayout } from './components/DashboardLayout';
 import { CustomerLogin } from './components/CustomerLogin';
 import { PharmacyLogin } from './components/PharmacyLogin';
@@ -217,16 +216,13 @@ const AppContent: React.FC = () => {
     switch (currentView) {
       case 'medicines':
       case 'marketplace':
+      case 'pharmacies':
         return (
-          <FindMedicinePage
+          <DiscoverPage
+            initialMode={currentView === 'pharmacies' ? 'pharmacies' : 'medicines'}
             initialQuery={medicineSearchQuery}
             onOpenCustomerLogin={() => handleNavigate('customer_login')}
             onOpenCart={() => setIsCartOpen(true)}
-          />
-        );
-      case 'pharmacies':
-        return (
-          <FindPharmacyPage
             onNavigate={handleNavigate}
             onOpenRegisterPharmacy={() => handleOpenRegistration('register_pharmacy')}
           />

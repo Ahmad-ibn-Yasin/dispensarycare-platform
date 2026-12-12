@@ -99,7 +99,7 @@ const HeroSection: React.FC<{
   };
 
   return (
-    <section className="relative overflow-hidden bg-gradient-hero pt-12 pb-24 lg:pt-16 lg:pb-32">
+    <section className="relative overflow-hidden bg-gradient-hero pt-8 pb-16 lg:pt-12 lg:pb-20">
       <div className="absolute top-0 right-0 w-[500px] h-[500px] rounded-full bg-[#159B72]/8 blur-3xl pointer-events-none translate-x-1/3 -translate-y-1/4" />
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] rounded-full bg-[#0E3A5D]/8 blur-3xl pointer-events-none -translate-x-1/3 translate-y-1/3" />
 
@@ -320,8 +320,8 @@ const HeroSection: React.FC<{
 //  SECTION 2 — FLOATING STATS BAR (Reference 1 Ribbon + Original Stats)
 // ============================================================
 const StatsBar: React.FC = () => (
-  <section className="relative z-20 -mt-12 px-4 sm:px-6 lg:px-8">
-    <div className="max-w-5xl mx-auto bg-white rounded-3xl border border-[#DCE7F0] shadow-soft px-6 py-6">
+  <section className="relative z-20 -mt-8 px-4 sm:px-6 lg:px-8">
+    <div className="max-w-5xl mx-auto bg-white rounded-2xl border border-[#DCE7F0] shadow-soft px-5 py-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center divide-y md:divide-y-0 md:divide-x divide-slate-100">
         {[
           { value: '50+', label: 'Verified Pharmacies', color: 'text-[#159B72]' },
@@ -353,7 +353,7 @@ const CategoriesStrip: React.FC<{ onNavigate: (v: string) => void }> = ({ onNavi
   ];
 
   return (
-    <section className="py-14 bg-[#F4F8FB]">
+    <section className="py-9 bg-[#F4F8FB]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
           <div>
@@ -396,9 +396,9 @@ const CategoriesStrip: React.FC<{ onNavigate: (v: string) => void }> = ({ onNavi
 //  SECTION 3 — HOW IT WORKS (Original 3 Steps + Reference 1 Framing)
 // ============================================================
 const HowItWorksMini: React.FC<{ onNavigate: (v: string) => void }> = ({ onNavigate }) => (
-  <section className="py-16 bg-white border-y border-[#E2ECF3]">
+  <section className="py-10 bg-white border-y border-[#E2ECF3]">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="text-center mb-10">
+      <div className="text-center mb-6">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#E8F7F2] text-[#087653] text-xs font-bold mb-3">
           Easy 3-Step Process
         </div>
@@ -468,9 +468,9 @@ const HowItWorksMini: React.FC<{ onNavigate: (v: string) => void }> = ({ onNavig
 //  SECTION 4 — WHY DISPENSARYCARE (Original Content)
 // ============================================================
 const TrustSection: React.FC = () => (
-  <section className="py-16 bg-[#F4F8FB]">
+  <section className="py-10 bg-[#F4F8FB]">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="text-center mb-10">
+      <div className="text-center mb-6">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white border border-[#DCE7F0] text-[#0E3A5D] text-xs font-bold mb-3">
           Why Choose Us
         </div>
@@ -531,7 +531,7 @@ const PharmacyOwnerCTA: React.FC<{
   onOpenPharmacyLogin: () => void;
   onNavigate: (v: string) => void;
 }> = ({ onOpenPharmacyLogin, onNavigate }) => (
-  <section className="py-16 bg-white border-t border-[#E2ECF3]">
+  <section className="py-10 bg-white border-t border-[#E2ECF3]">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div className="bg-navy-clinical rounded-3xl overflow-hidden relative">
         <div className="relative z-10 p-8 sm:p-12 grid lg:grid-cols-2 gap-10 items-center">

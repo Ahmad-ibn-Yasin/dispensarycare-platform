@@ -75,8 +75,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const navItems = [
     { id: 'home', label: 'Home' },
-    { id: 'medicines', label: 'Find Medicine' },
-    { id: 'pharmacies', label: 'Find Pharmacy' },
+    { id: 'medicines', label: 'Medicines & Pharmacies' },
     { id: 'how_it_works', label: 'How It Works' },
     { id: 'for_pharmacies', label: 'For Pharmacies' },
     { id: 'contact', label: 'Contact' },
@@ -88,8 +87,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const isActive = (id: string) => {
-    // medicines and marketplace are the same
-    if (id === 'medicines') return currentView === 'medicines' || currentView === 'marketplace';
+    if (id === 'medicines') {
+      return currentView === 'medicines' || currentView === 'marketplace' || currentView === 'pharmacies';
+    }
     return currentView === id;
   };
 

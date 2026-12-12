@@ -10,7 +10,6 @@ import {
   CheckCircle2, 
   X, 
   Heart, 
-  User, 
   FileText, 
   AlertCircle, 
   ArrowRight,
@@ -23,7 +22,6 @@ import {
   LogOut,
   Lock,
   Package,
-  Pill,
   Phone
 } from 'lucide-react';
 import apiClient from '../api/client';
@@ -38,11 +36,32 @@ import {
 } from '../data/mockCatalog';
 import type { PharmacySummary } from '../types';
 
-export const CustomerPortal: React.FC = () => {
+interface CustomerPortalProps {
+  activeSection?: string;
+  onSelectSection?: (section: 'home' | 'medicines' | 'nearby' | 'orders' | 'cart' | 'profile') => void;
+}
+
+export const CustomerPortal: React.FC<CustomerPortalProps> = ({
+  activeSection = 'home',
+  onSelectSection,
+}) => {
   const { user, logout, refreshProfile } = useAuth();
   
-  // 6 Primary Tabs
-  const [activeTab, setActiveTab] = useState<'home' | 'medicines' | 'nearby' | 'orders' | 'cart' | 'profile'>('home');
+  // 6 Primary Tabs (Controlled via DashboardLayout Left Sidebar)
+  const validTabs = ['home', 'medicines', 'nearby', 'orders', 'cart', 'profile'] as const;
+  const normalizedInitial = validTabs.includes(activeSection as any) ? (activeSection as any) : 'home';
+  const [activeTab, setActiveTabState] = useState<'home' | 'medicines' | 'nearby' | 'orders' | 'cart' | 'profile'>(normalizedInitial);
+
+  useEffect(() => {
+    if (validTabs.includes(activeSection as any)) {
+      setActiveTabState(activeSection as any);
+    }
+  }, [activeSection]);
+
+  const setActiveTab = (tab: 'home' | 'medicines' | 'nearby' | 'orders' | 'cart' | 'profile') => {
+    setActiveTabState(tab);
+    if (onSelectSection) onSelectSection(tab);
+  };
   
   // Medicine catalog state
   const [searchMedicine, setSearchMedicine] = useState<string>('');
@@ -387,68 +406,6 @@ export const CustomerPortal: React.FC = () => {
               </span>
             </button>
           </div>
-        </div>
-
-        {/* 6 Structured Primary Navigation Tabs (Flex-wrap, zero horizontal scrolling) */}
-        <div className="flex flex-wrap items-center gap-2 pt-3 text-xs font-semibold">
-          <button
-            onClick={() => setActiveTab('home')}
-            className={`px-3.5 py-2 rounded-xl whitespace-nowrap transition flex items-center space-x-1.5 ${
-              activeTab === 'home' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-100'
-            }`}
-          >
-            <span>Home</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('medicines')}
-            className={`px-3.5 py-2 rounded-xl whitespace-nowrap transition flex items-center space-x-1.5 ${
-              activeTab === 'medicines' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-100'
-            }`}
-          >
-            <Pill className="w-3.5 h-3.5" />
-            <span>Medicines Catalog & Pricing</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('nearby')}
-            className={`px-3.5 py-2 rounded-xl whitespace-nowrap transition flex items-center space-x-1.5 ${
-              activeTab === 'nearby' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-100'
-            }`}
-          >
-            <MapPin className="w-3.5 h-3.5" />
-            <span>Nearby Pharmacies (Map)</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('orders')}
-            className={`px-3.5 py-2 rounded-xl whitespace-nowrap transition flex items-center space-x-1.5 ${
-              activeTab === 'orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-100'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>My Orders ({allOrdersList.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('cart')}
-            className={`px-3.5 py-2 rounded-xl whitespace-nowrap transition flex items-center space-x-1.5 ${
-              activeTab === 'cart' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-100'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Cart ({cart.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('profile')}
-            className={`px-3.5 py-2 rounded-xl whitespace-nowrap transition flex items-center space-x-1.5 ${
-              activeTab === 'profile' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-100'
-            }`}
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>Profile & Addresses</span>
-          </button>
         </div>
       </div>
 

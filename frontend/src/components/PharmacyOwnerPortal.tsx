@@ -291,100 +291,15 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
         </button>
       </div>
 
-      {/* SaaS Workspace Header & Categorized Navigation (Zero horizontal scrolling) */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <div>
-            <h2 className="text-lg font-black text-[#172B35] tracking-tight">Pharmacy Operations Console</h2>
-            <p className="text-xs text-[#718096]">Unified ERP suite for dispensary inventory, counter billing, and marketplace orders.</p>
-          </div>
-          <span className="text-xs font-bold px-3 py-1 rounded-xl bg-[#159B72]/10 text-[#087653] self-start sm:self-auto border border-[#159B72]/20">
-            {user?.pharmacy?.name || 'Shaheen Chemist'}
-          </span>
+      {/* Compact Pharmacy Context Header (Navigation moved to Left Sidebar) */}
+      <div className="bg-white rounded-2xl border border-[#DCE7F0] shadow-xs p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base sm:text-lg font-extrabold text-[#0E3A5D] tracking-tight">Pharmacy Operations Console</h2>
+          <p className="text-xs text-[#64748B]">Unified ERP suite for dispensary inventory, counter billing, and marketplace orders.</p>
         </div>
-
-        {/* Primary Functional Suites */}
-        <div className="flex flex-wrap gap-2 text-xs font-bold">
-          {[
-            { id: 'overview', label: 'Overview' },
-            { id: 'pos', label: 'Counter POS & Billing' },
-            { id: 'inventory', label: 'Inventory & Batches' },
-            { id: 'online_orders', label: 'Marketplace Orders', count: liveOrders.filter(o => o.status === 'PENDING').length },
-            { id: 'profile', label: 'Store & GPS Location' },
-            { id: 'staff', label: 'Staff & Roles' },
-            { id: 'financials', label: 'P&L & Accounting' }
-          ].map(module => {
-            const isSelected = activeTab === module.id || 
-              (module.id === 'inventory' && ['inventory', 'stock_in', 'stock_out', 'batches', 'expiry', 'low_stock'].includes(activeTab)) ||
-              (module.id === 'financials' && ['financials', 'sales_history', 'suppliers', 'purchases', 'expenses', 'reports', 'subscription'].includes(activeTab));
-
-            return (
-              <button
-                key={module.id}
-                onClick={() => selectTab(module.id)}
-                className={`px-3.5 py-2 rounded-xl transition flex items-center space-x-1.5 ${
-                  isSelected 
-                    ? 'bg-[#159B72] text-white shadow-xs' 
-                    : 'bg-[#F7FAF9] text-[#718096] hover:bg-slate-100 hover:text-[#172B35] border border-slate-200/60'
-                }`}
-              >
-                <span>{module.label}</span>
-                {Boolean(module.count) && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${isSelected ? 'bg-white text-[#159B72]' : 'bg-rose-500 text-white'}`}>
-                    {module.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Secondary Sub-Tabs for Nested Modules (Wraps cleanly, zero horizontal scroll) */}
-        {(['inventory', 'stock_in', 'stock_out', 'batches', 'expiry', 'low_stock'].includes(activeTab)) && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs">
-            <span className="text-[11px] font-bold text-[#718096] mr-2">Inventory Views:</span>
-            {[
-              { id: 'inventory', label: 'All Catalog Items' },
-              { id: 'stock_in', label: 'Inward Restock' },
-              { id: 'batches', label: 'FEFO Batches' },
-              { id: 'expiry', label: 'Expiry Alerts (<60d)' },
-              { id: 'low_stock', label: 'Low-Stock Alerts' }
-            ].map(sub => (
-              <button
-                key={sub.id}
-                onClick={() => selectTab(sub.id)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
-                  activeTab === sub.id ? 'bg-[#172B35] text-white' : 'text-[#718096] hover:bg-slate-100'
-                }`}
-              >
-                {sub.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {(['financials', 'sales_history', 'suppliers', 'purchases', 'expenses', 'reports', 'subscription'].includes(activeTab)) && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs">
-            <span className="text-[11px] font-bold text-[#718096] mr-2">Financial Tools:</span>
-            {[
-              { id: 'reports', label: 'P&L Statement' },
-              { id: 'sales_history', label: 'Counter Sales Trail' },
-              { id: 'suppliers', label: 'Distributors & Suppliers' },
-              { id: 'purchases', label: 'Purchase Invoices' },
-              { id: 'subscription', label: 'SaaS Subscription' }
-            ].map(sub => (
-              <button
-                key={sub.id}
-                onClick={() => selectTab(sub.id)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
-                  activeTab === sub.id ? 'bg-[#172B35] text-white' : 'text-[#718096] hover:bg-slate-100'
-                }`}
-              >
-                {sub.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#E8F7F2] text-[#087653] self-start sm:self-auto border border-[#159B72]/20">
+          {user?.pharmacy?.name || 'Shaheen Chemist'}
+        </span>
       </div>
 
       {/* SECTION 1: OVERVIEW (Reference 2 KPI Strip & Analytics) */}

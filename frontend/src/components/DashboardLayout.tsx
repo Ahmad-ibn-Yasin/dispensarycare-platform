@@ -47,6 +47,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
       if (user?.permissions?.can_manage_inventory) return 'inventory';
       if (user?.permissions?.can_manage_orders) return 'orders';
     }
+    if (role === 'CUSTOMER') return 'home';
     return 'overview';
   };
 
@@ -88,7 +89,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
     }
 
     // Default Customer Portal
-    return <CustomerPortal />;
+    return (
+      <CustomerPortal
+        activeSection={activeMenu}
+        onSelectSection={(sec) => setActiveMenu(sec)}
+      />
+    );
   };
 
   return (
@@ -266,6 +272,30 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
                 <FileText className="w-4 h-4 text-purple-600" />
                 <span>P&L Financial Reports</span>
               </button>
+
+              <div className="pt-2 mt-2 border-t border-white/10 space-y-1">
+                <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Quick Sub-Views
+                </div>
+                {[
+                  { id: 'stock_in', label: 'Inward Restock' },
+                  { id: 'expiry', label: 'Expiry Alerts' },
+                  { id: 'low_stock', label: 'Low-Stock Alerts' },
+                  { id: 'sales_history', label: 'Sales History' },
+                  { id: 'suppliers', label: 'Suppliers' },
+                ].map((sub) => (
+                  <button
+                    key={sub.id}
+                    onClick={() => handleMenuSelect(sub.id)}
+                    className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl transition ${
+                      activeMenu === sub.id ? 'bg-[#159B72] text-white font-bold' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Package className="w-3.5 h-3.5 opacity-80" />
+                    <span>{sub.label}</span>
+                  </button>
+                ))}
+              </div>
             </>
           )}
 
@@ -496,16 +526,28 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
             </>
           )}
 
-          {/* CUSTOMER NAVIGATION */}
+          {/* CUSTOMER NAVIGATION (Left Sidebar) */}
           {isCustomer && (
             <>
-              <button
-                onClick={() => handleMenuSelect('overview')}
-                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl bg-[#159B72] text-white font-bold"
-              >
-                <ShoppingBag className="w-4 h-4" />
-                <span>Medicine Marketplace</span>
-              </button>
+              {[
+                { id: 'home', label: 'Home', Icon: Home },
+                { id: 'medicines', label: 'Find Medicines', Icon: Pill },
+                { id: 'nearby', label: 'Nearby Pharmacies', Icon: Building2 },
+                { id: 'orders', label: 'My Orders', Icon: Package },
+                { id: 'cart', label: 'Shopping Cart', Icon: ShoppingCart },
+                { id: 'profile', label: 'My Profile', Icon: Users },
+              ].map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => handleMenuSelect(id)}
+                  className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                    activeMenu === id ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{label}</span>
+                </button>
+              ))}
             </>
           )}
 
@@ -585,7 +627,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
                 </>
               )}
               {isCustomer && (
-                <button onClick={() => handleMenuSelect('overview')} className="w-full text-left px-3 py-2.5 rounded-xl bg-[#159B72] text-white font-bold">Medicine Marketplace</button>
+                <>
+                  <button onClick={() => handleMenuSelect('home')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'home' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Home</button>
+                  <button onClick={() => handleMenuSelect('medicines')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'medicines' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Find Medicines</button>
+                  <button onClick={() => handleMenuSelect('nearby')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'nearby' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Nearby Pharmacies</button>
+                  <button onClick={() => handleMenuSelect('orders')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>My Orders</button>
+                  <button onClick={() => handleMenuSelect('cart')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'cart' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>Shopping Cart</button>
+                  <button onClick={() => handleMenuSelect('profile')} className={`w-full text-left px-3 py-2.5 rounded-xl ${activeMenu === 'profile' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50'}`}>My Profile</button>
+                </>
               )}
               <div className="pt-3 mt-3 border-t border-slate-100 space-y-1">
                 <button onClick={() => { onNavigateHome(); setMobileSidebarOpen(false); }} className="w-full text-left px-3 py-2.5 rounded-xl text-[#718096] hover:bg-slate-50">Back to Website</button>

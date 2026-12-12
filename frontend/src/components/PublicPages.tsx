@@ -18,74 +18,87 @@ interface PublicPageProps {
 // 1. PHARMACY PMS PAGE (FOR PHARMACY OWNERS)
 // ==============================================================================
 export const PharmacyPMSPage: React.FC<PublicPageProps> = ({ onRegisterPharmacy }) => {
+  const [group, setGroup] = useState<'ALL' | 'INVENTORY' | 'SALES' | 'FINANCE'>('ALL');
   const features = [
     {
+      group: 'INVENTORY',
       icon: <Building2 className="w-5 h-5" />,
       title: "Your Own Private Store",
       desc: "Your pharmacy operates independently. Your data, your stock, your customers — completely separate from other pharmacies.",
       color: 'text-[#159B72] bg-[#159B72]/12',
     },
     {
+      group: 'INVENTORY',
       icon: <Pill className="w-5 h-5" />,
       title: "Full Medicine Catalog",
       desc: "Add medicines with brand names, generic names, strengths, and categories. Set low-stock alerts so you never run out.",
       color: 'text-[#12A89D] bg-[#12A89D]/12',
     },
     {
+      group: 'INVENTORY',
       icon: <Layers className="w-5 h-5" />,
       title: "Stock In & Stock Out",
       desc: "Log new stock received from suppliers, and record medicines removed due to expiry or damage — with a full history.",
       color: 'text-blue-700 bg-blue-100',
     },
     {
+      group: 'INVENTORY',
       icon: <Calendar className="w-5 h-5" />,
       title: "Expiry Date Tracking",
       desc: "We automatically alert you about medicines nearing expiry. Sell oldest batches first to avoid waste and losses.",
       color: 'text-amber-700 bg-amber-100',
     },
     {
+      group: 'INVENTORY',
       icon: <Truck className="w-5 h-5" />,
       title: "Supplier Management",
       desc: "Keep a list of your distributors and purchase invoices. Track what you ordered, what arrived, and what you owe.",
       color: 'text-purple-700 bg-purple-100',
     },
     {
+      group: 'SALES',
       icon: <Receipt className="w-5 h-5" />,
       title: "Counter Billing (POS)",
       desc: "Fast checkout for walk-in customers. Apply discounts, calculate change, and print a thermal receipt in seconds.",
       color: 'text-emerald-700 bg-emerald-100',
     },
     {
+      group: 'SALES',
       icon: <TrendingUp className="w-5 h-5" />,
       title: "Sales Records",
       desc: "Review daily sales, cashier performance, customer invoices, and process returns with automatic stock adjustment.",
       color: 'text-teal-700 bg-teal-100',
     },
     {
+      group: 'SALES',
       icon: <ShoppingBag className="w-5 h-5" />,
       title: "Online Orders",
       desc: "Receive orders placed by customers through the DispensaryCare platform. Accept, pack, and dispatch with one click.",
       color: 'text-[#159B72] bg-[#159B72]/12',
     },
     {
+      group: 'FINANCE',
       icon: <Users className="w-5 h-5" />,
       title: "Staff & Permissions",
       desc: "Create accounts for cashiers and pharmacists with different levels of access. Keep sensitive reports visible only to owners.",
       color: 'text-indigo-700 bg-indigo-100',
     },
     {
+      group: 'FINANCE',
       icon: <CreditCard className="w-5 h-5" />,
       title: "Expense Tracking",
       desc: "Log your store's expenses — rent, electricity, salaries, maintenance. See your true costs alongside your income.",
       color: 'text-orange-700 bg-orange-100',
     },
     {
+      group: 'FINANCE',
       icon: <FileText className="w-5 h-5" />,
       title: "Profit & Loss Reports",
       desc: "Instantly see your gross profit, net earnings after expenses, and the total value of your current stock.",
       color: 'text-cyan-700 bg-cyan-100',
     },
     {
+      group: 'FINANCE',
       icon: <Lock className="w-5 h-5" />,
       title: "Subscription Plans",
       desc: "Affordable monthly or yearly plans — no expensive upfront licence fee. Pay for what you use, cancel anytime.",
@@ -93,71 +106,94 @@ export const PharmacyPMSPage: React.FC<PublicPageProps> = ({ onRegisterPharmacy 
     },
   ];
 
+  const visibleFeatures = group === 'ALL' ? features : features.filter((f) => f.group === group);
+
   return (
-    <div className="min-h-screen bg-[#F7FAF9] page-enter">
-      {/* Header */}
-      <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-12 pb-10 border-b border-slate-200/60">
+    <div className="min-h-screen bg-[#F4F8FB] page-enter">
+      {/* Compact Header */}
+      <section className="bg-gradient-hero pt-8 pb-7 border-b border-[#DCE7F0]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="badge-green mb-5 mx-auto inline-flex">
+          <div className="badge-green mb-3 mx-auto inline-flex">
             <Building2 className="w-3.5 h-3.5" />
             For Pharmacy Owners
           </div>
-          <h1 className="section-heading text-4xl sm:text-5xl mb-5">
+          <h1 className="section-heading text-3xl sm:text-4xl mb-3">
             Run Your Pharmacy Better
           </h1>
-          <p className="text-[#718096] text-base max-w-2xl mx-auto leading-relaxed mb-8">
+          <p className="text-[#64748B] text-sm sm:text-base max-w-2xl mx-auto leading-relaxed mb-5">
             Everything you need to manage stock, bill customers, pay staff, and grow your business — in one easy system built for local pharmacies.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <button
               onClick={onRegisterPharmacy}
-              className="btn-primary text-sm py-3 px-7"
+              className="px-6 py-2.5 rounded-full bg-[#0E3A5D] hover:bg-[#0B2D48] text-white text-sm font-bold inline-flex items-center gap-2 transition shadow-sm"
             >
               <Building2 className="w-4 h-4" />
               Register Your Pharmacy
               <ArrowRight className="w-4 h-4" />
             </button>
-            <span className="text-xs text-[#718096]">Free to get started · No credit card needed</span>
+            <span className="text-xs text-[#64748B]">Free to get started · No credit card needed</span>
           </div>
         </div>
       </section>
 
-      {/* Features grid */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="text-center mb-10">
-          <h2 className="section-heading text-2xl sm:text-3xl mb-3">Everything Your Pharmacy Needs</h2>
-          <p className="text-sm text-[#718096]">12 built-in tools, all working together — no extra software to install or configure.</p>
+      {/* Interactive Features Filter + Grid */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h2 className="section-heading text-xl sm:text-2xl">Everything Your Pharmacy Needs</h2>
+            <p className="text-xs sm:text-sm text-[#64748B]">12 built-in tools, all working together — no extra software to install or configure.</p>
+          </div>
+          <div className="flex flex-wrap gap-1.5 bg-white p-1 rounded-full border border-[#DCE7F0]">
+            {[
+              { id: 'ALL', label: 'All (12)' },
+              { id: 'INVENTORY', label: 'Stock & Expiry' },
+              { id: 'SALES', label: 'POS & Orders' },
+              { id: 'FINANCE', label: 'Staff & Accounts' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setGroup(tab.id as any)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                  group === tab.id ? 'bg-[#0E3A5D] text-white' : 'text-[#64748B] hover:text-[#0E3A5D]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {features.map((f, i) => (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {visibleFeatures.map((f, i) => (
             <div
               key={i}
-              className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-soft card-interactive flex flex-col gap-3"
+              className="bg-white rounded-2xl p-5 border border-[#DCE7F0] shadow-xs card-interactive flex flex-col gap-2.5"
             >
-              <div className={`w-10 h-10 rounded-xl ${f.color} flex items-center justify-center`}>
+              <div className={`w-9 h-9 rounded-xl ${f.color} flex items-center justify-center`}>
                 {f.icon}
               </div>
-              <h3 className="font-bold text-sm text-[#172B35]">{f.title}</h3>
-              <p className="text-xs text-[#718096] leading-relaxed flex-1">{f.desc}</p>
+              <h3 className="font-extrabold text-sm text-[#0E3A5D]">{f.title}</h3>
+              <p className="text-xs text-[#64748B] leading-relaxed flex-1">{f.desc}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* CTA Banner */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-        <div className="bg-gradient-to-r from-[#172B35] to-[#1e3a4a] rounded-3xl p-10 text-white flex flex-col md:flex-row items-center justify-between gap-6">
+      {/* Compact CTA Banner */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-10">
+        <div className="bg-navy-clinical rounded-3xl p-7 text-white flex flex-col md:flex-row items-center justify-between gap-5">
           <div>
-            <h3 className="text-2xl font-extrabold mb-2" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+            <h3 className="text-xl font-extrabold mb-1">
               Ready to get started?
             </h3>
-            <p className="text-slate-300 text-sm max-w-md">
+            <p className="text-slate-300 text-xs sm:text-sm max-w-md">
               Register your pharmacy today, submit your license, and go live within 24 hours after approval.
             </p>
           </div>
           <button
             onClick={onRegisterPharmacy}
-            className="shrink-0 px-8 py-4 rounded-xl bg-[#159B72] hover:bg-[#12A89D] text-white text-sm font-bold transition shadow-brand whitespace-nowrap"
+            className="shrink-0 px-6 py-3 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-sm font-bold transition shadow-brand whitespace-nowrap"
           >
             Register Your Pharmacy →
           </button>
@@ -171,6 +207,7 @@ export const PharmacyPMSPage: React.FC<PublicPageProps> = ({ onRegisterPharmacy 
 // 2. HOW IT WORKS PAGE
 // ==============================================================================
 export const HowItWorksPage: React.FC<PublicPageProps> = ({ onRegisterCustomer, onRegisterPharmacy }) => {
+  const [audience, setAudience] = useState<'CUSTOMER' | 'PHARMACY'>('CUSTOMER');
   const customerSteps = [
     { title: "Create a Free Account", desc: "Sign up with your name, email, phone, and city. Quick and completely free." },
     { title: "Search for Your Medicine", desc: "Type the medicine name or ingredient. See which pharmacies near you have it." },
@@ -189,98 +226,86 @@ export const HowItWorksPage: React.FC<PublicPageProps> = ({ onRegisterCustomer, 
     { title: "Receive Online Orders", desc: "When a customer orders online, accept it to reserve stock automatically — no overselling." },
   ];
 
+  const activeSteps = audience === 'CUSTOMER' ? customerSteps : pharmacySteps;
+
   return (
-    <div className="min-h-screen bg-[#F7FAF9] page-enter">
-      {/* Header */}
-      <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-12 pb-10 border-b border-slate-200/60">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="badge-green mb-5 mx-auto inline-flex">Step-by-Step Guide</div>
-          <h1 className="section-heading text-4xl sm:text-5xl mb-4">How DispensaryCare Works</h1>
-          <p className="text-[#718096] text-base max-w-xl mx-auto">
-            Whether you're looking for medicine or running a pharmacy — here's exactly what happens, step by step.
+    <div className="min-h-screen bg-[#F4F8FB] page-enter">
+      {/* Compact Header + Interactive Audience Switch */}
+      <section className="bg-gradient-hero pt-8 pb-7 border-b border-[#DCE7F0]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="badge-green mb-3 mx-auto inline-flex">Step-by-Step Guide</div>
+          <h1 className="section-heading text-3xl sm:text-4xl mb-3">How DispensaryCare Works</h1>
+          <p className="text-[#64748B] text-sm sm:text-base max-w-xl mx-auto mb-5">
+            Whether you&apos;re looking for medicine or running a pharmacy — here&apos;s exactly what happens, step by step.
           </p>
-        </div>
-      </section>
-
-      {/* Dual journey */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-
-          {/* Customer journey */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft overflow-hidden">
-            <div className="bg-gradient-to-r from-[#F0FDF8] to-[#EEF9F5] px-7 py-6 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#12A89D]/15 text-[#12A89D] flex items-center justify-center">
-                  <ShoppingBag className="w-6 h-6" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-lg text-[#172B35]">For Patients & Customers</h2>
-                  <p className="text-xs text-[#718096]">6 steps from search to receiving your medicine</p>
-                </div>
-              </div>
-            </div>
-            <div className="p-7 space-y-5">
-              {customerSteps.map((step, i) => (
-                <div key={i} className="flex items-start gap-4">
-                  <div className="w-7 h-7 rounded-full bg-[#12A89D] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                    {i + 1}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-[#172B35]">{step.title}</h3>
-                    <p className="text-xs text-[#718096] leading-relaxed mt-0.5">{step.desc}</p>
-                  </div>
-                </div>
-              ))}
-              <button
-                onClick={onRegisterCustomer}
-                className="w-full mt-2 py-3 rounded-xl bg-[#12A89D] hover:bg-[#087653] text-white text-sm font-bold transition shadow-brand"
-              >
-                Create a Free Customer Account
-              </button>
-            </div>
-          </div>
-
-          {/* Pharmacy journey */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft overflow-hidden">
-            <div className="bg-gradient-to-r from-[#F0FDF8] to-[#EEF9F5] px-7 py-6 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#159B72]/15 text-[#159B72] flex items-center justify-center">
-                  <Building2 className="w-6 h-6" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-lg text-[#172B35]">For Pharmacy Owners</h2>
-                  <p className="text-xs text-[#718096]">6 steps from sign-up to managing your digital store</p>
-                </div>
-              </div>
-            </div>
-            <div className="p-7 space-y-5">
-              {pharmacySteps.map((step, i) => (
-                <div key={i} className="flex items-start gap-4">
-                  <div className="w-7 h-7 rounded-full bg-[#159B72] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                    {i + 1}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-[#172B35]">{step.title}</h3>
-                    <p className="text-xs text-[#718096] leading-relaxed mt-0.5">{step.desc}</p>
-                  </div>
-                </div>
-              ))}
-              <button
-                onClick={onRegisterPharmacy}
-                className="w-full mt-2 py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-sm font-bold transition shadow-brand"
-              >
-                Register Your Pharmacy
-              </button>
-            </div>
+          <div className="inline-flex p-1 rounded-full bg-white border border-[#DCE7F0] shadow-xs">
+            <button
+              type="button"
+              onClick={() => setAudience('CUSTOMER')}
+              className={`inline-flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold transition ${
+                audience === 'CUSTOMER' ? 'bg-[#0E3A5D] text-white' : 'text-[#64748B] hover:text-[#0E3A5D]'
+              }`}
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              For Patients &amp; Customers
+            </button>
+            <button
+              type="button"
+              onClick={() => setAudience('PHARMACY')}
+              className={`inline-flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold transition ${
+                audience === 'PHARMACY' ? 'bg-[#159B72] text-white' : 'text-[#64748B] hover:text-[#0E3A5D]'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              For Pharmacy Owners
+            </button>
           </div>
         </div>
       </section>
 
-      {/* Phone confirmation notice */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 flex items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-            <Phone className="w-5 h-5" />
+      {/* Compact 6-Step Interactive Grid */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+          {activeSteps.map((step, i) => (
+            <div key={i} className="bg-white rounded-2xl border border-[#DCE7F0] p-5 shadow-xs flex items-start gap-3.5">
+              <div
+                className={`w-8 h-8 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0 ${
+                  audience === 'CUSTOMER' ? 'bg-[#0E3A5D]' : 'bg-[#159B72]'
+                }`}
+              >
+                {i + 1}
+              </div>
+              <div>
+                <h3 className="font-extrabold text-sm text-[#0E3A5D]">{step.title}</h3>
+                <p className="text-xs text-[#64748B] leading-relaxed mt-1">{step.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white rounded-2xl border border-[#DCE7F0] p-5 mb-6">
+          <div className="text-center sm:text-left">
+            <h3 className="font-extrabold text-sm text-[#0E3A5D]">
+              {audience === 'CUSTOMER' ? 'For Patients & Customers' : 'For Pharmacy Owners'}
+            </h3>
+            <p className="text-xs text-[#64748B]">
+              {audience === 'CUSTOMER'
+                ? '6 steps from search to receiving your medicine'
+                : '6 steps from sign-up to managing your digital store'}
+            </p>
+          </div>
+          <button
+            onClick={audience === 'CUSTOMER' ? onRegisterCustomer : onRegisterPharmacy}
+            className="px-6 py-2.5 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-xs sm:text-sm font-bold transition shadow-brand"
+          >
+            {audience === 'CUSTOMER' ? 'Create a Free Customer Account' : 'Register Your Pharmacy'}
+          </button>
+        </div>
+
+        {/* Phone confirmation notice */}
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-start gap-4">
+          <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+            <Phone className="w-4 h-4" />
           </div>
           <div>
             <h3 className="font-bold text-sm text-amber-900 mb-1">Phone Confirmation Required for Every Order</h3>
