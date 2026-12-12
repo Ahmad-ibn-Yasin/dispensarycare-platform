@@ -19,6 +19,7 @@ from accounts.views import (
     ChangePasswordView,
     OwnerAccountStatusView,
     OwnerAccountReactivateView,
+    ContactUsView,
 )
 
 app_name = 'accounts'
@@ -53,6 +54,9 @@ urlpatterns = [
     # Pharmacy Owner Account Lifecycle Management
     path('owner-account/status/', OwnerAccountStatusView.as_view(), name='owner_account_status'),
     path('owner-account/reactivate/', OwnerAccountReactivateView.as_view(), name='owner_account_reactivate'),
+
+    # Public Contact Us
+    path('contact/', ContactUsView.as_view(), name='contact_us'),
 
     # Super Admin Management Endpoints
     path('admin/overview/', SuperAdminOverviewView.as_view(), name='admin_overview'),

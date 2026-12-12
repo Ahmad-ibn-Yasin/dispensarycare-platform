@@ -15,6 +15,7 @@ import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { PwaManager } from './components/PwaManager';
 import { PwaMobileShell } from './components/PwaMobileShell';
+import { ContactPage } from './components/ContactPage';
 import { isStandalonePwa } from './utils/pwa';
 import {
   AboutPage,
@@ -35,6 +36,9 @@ const AppContent: React.FC = () => {
       }
       if (path === '/reset-password') {
         return 'reset_password';
+      }
+      if (path === '/contact') {
+        return 'contact';
       }
       if (window.location.search.includes('view=dashboard')) {
         return 'dashboard';
@@ -233,6 +237,8 @@ const AppContent: React.FC = () => {
             onRegisterPharmacy={() => handleOpenRegistration('register_pharmacy')}
           />
         );
+      case 'contact':
+        return <ContactPage />;
       case 'about':
         return (
           <AboutPage

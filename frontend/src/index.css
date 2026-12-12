@@ -5,14 +5,16 @@
     --primary-green: #159B72;
     --dark-green: #087653;
     --brand-teal: #12A89D;
-    --bg-light: #F7FAF9;
+    --clinical-navy: #0E3A5D;
+    --sidebar-slate: #1E4356;
+    --bg-light: #F4F8FB;
     --text-main: #172B35;
-    --text-muted: #718096;
-    --card-border: #E2E8F0;
+    --text-muted: #64748B;
+    --card-border: #E2ECF3;
   }
 
   body {
-    background-color: #F7FAF9;
+    background-color: #F4F8FB;
     color: #172B35;
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     margin: 0;
@@ -69,11 +71,15 @@
    GRADIENTS
    ============================================================ */
 .bg-gradient-brand {
-  background: linear-gradient(135deg, #087653 0%, #159B72 50%, #12A89D 100%);
+  background: linear-gradient(135deg, #0E3A5D 0%, #159B72 58%, #12A89D 100%);
 }
 
 .bg-gradient-hero {
-  background: linear-gradient(160deg, #F0FDF8 0%, #F7FAF9 60%, #EEF9F5 100%);
+  background: linear-gradient(155deg, #E8F2FA 0%, #F4F8FB 55%, #ECF9F4 100%);
+}
+
+.bg-navy-clinical {
+  background: linear-gradient(135deg, #0B2D48 0%, #0E3A5D 60%, #1E4356 100%);
 }
 
 .bg-gradient-emerald-teal {

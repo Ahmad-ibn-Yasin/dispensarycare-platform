@@ -10,7 +10,6 @@ import {
   Home, 
   Menu, 
   X,
-  ChevronRight,
   ShoppingCart,
   Package,
   CreditCard,
@@ -93,18 +92,29 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
   };
 
   return (
-    <div className="min-h-screen bg-[#F7FAF9] flex">
+    <div className="min-h-screen bg-[#F4F8FB] flex">
       
-      {/* 1. DESKTOP SIDEBAR */}
-      <aside className="hidden md:flex flex-col w-64 bg-white border-r border-slate-200 fixed inset-y-0 z-30">
+      {/* 1. DESKTOP SIDEBAR (Reference 2: Deep Slate-Navy #1E4356) */}
+      <aside className="hidden md:flex flex-col w-64 bg-[#1E4356] text-white fixed inset-y-0 z-30 shadow-lg">
         
-        {/* Brand Header */}
-        <div className="h-20 flex items-center px-5 border-b border-slate-100">
-          <BrandLogo size="sm" onClick={onNavigateHome} />
+        {/* Brand + User Avatar Header */}
+        <div className="px-5 pt-5 pb-4 border-b border-white/10 space-y-4">
+          <BrandLogo dark size="sm" onClick={onNavigateHome} />
+          <div className="flex items-center gap-3 bg-white/10 rounded-2xl p-2.5">
+            <div className="w-10 h-10 rounded-full bg-[#159B72] text-white font-extrabold text-sm flex items-center justify-center shrink-0 border-2 border-white/30">
+              {(user?.first_name?.[0] || user?.email?.[0] || 'U').toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-white truncate">
+                {user?.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : user?.username}
+              </div>
+              <div className="text-[10px] text-slate-300 truncate">{user?.email}</div>
+            </div>
+          </div>
         </div>
 
         {/* Navigation Menus Customized per Role */}
-        <div className="flex-1 py-6 px-4 space-y-1 overflow-y-auto text-xs font-semibold">
+        <div className="flex-1 py-4 pl-4 pr-0 space-y-1 overflow-y-auto text-xs font-semibold [&_button]:rounded-l-full [&_button]:rounded-r-none [&_button]:text-slate-200 [&_button:hover]:bg-white/10 [&_button.bg-\[\#159B72\]]:bg-[#F4F8FB] [&_button.bg-\[\#159B72\]]:text-[#0E3A5D] [&_button.bg-\[\#159B72\]]:font-extrabold [&_button.bg-\[\#172B35\]]:bg-[#F4F8FB] [&_button.bg-\[\#172B35\]]:text-[#0E3A5D] [&_button.bg-\[\#172B35\]]:font-extrabold">
           {(() => {
             const navContent = (
               <>
@@ -500,10 +510,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
           )}
 
           {/* Common Navigation Links */}
-          <div className="pt-4 border-t border-slate-100">
+          <div className="pt-4 pr-4 border-t border-white/10">
             <button
               onClick={onNavigateHome}
-              className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[#718096] hover:bg-slate-50 hover:text-[#172B35] transition"
+              className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-200 hover:bg-white/10 hover:text-white transition"
             >
               <Home className="w-4 h-4" />
               <span>Back to Website</span>
@@ -516,18 +526,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
 
         </div>
 
-        {/* Sidebar Footer User info */}
-        <div className="p-4 border-t border-slate-100 flex items-center justify-between">
-          <div className="truncate">
-            <div className="text-xs font-bold text-[#172B35] truncate">{user?.first_name || user?.username}</div>
-            <div className="text-[10px] text-[#718096] truncate">{user?.email}</div>
-          </div>
+        {/* Sidebar Footer Logout */}
+        <div className="p-4 border-t border-white/10">
           <button
             onClick={logout}
-            className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition"
-            title="Sign Out"
+            className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-slate-200 hover:text-white hover:bg-rose-500/20 text-xs font-bold transition"
           >
             <LogOut className="w-4 h-4" />
+            <span>Logout</span>
           </button>
         </div>
 
@@ -593,27 +599,35 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
       {/* 3. MAIN WORKSPACE CONTENT */}
       <div className="flex-1 md:pl-64 flex flex-col min-h-screen">
         
-        {/* Top Navbar Header */}
-        <header className="h-20 bg-white border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between sticky top-0 z-20">
+        {/* Top Navbar Header (Reference 2: Welcome Greeting + Context Pill) */}
+        <header className="h-20 bg-white border-b border-[#DCE7F0] px-4 sm:px-8 flex items-center justify-between sticky top-0 z-20">
           
           <div className="flex items-center space-x-3 min-w-0">
             <button
               onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-              className="md:hidden p-2 rounded-xl text-[#718096] hover:bg-slate-100 shrink-0"
+              className="md:hidden p-2 rounded-xl text-[#0E3A5D] hover:bg-slate-100 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            {/* Breadcrumb path */}
-            <div className="flex items-center space-x-2 text-xs font-medium text-[#718096] min-w-0">
-              <span onClick={onNavigateHome} className="cursor-pointer hover:text-[#159B72] hidden sm:inline">DispensaryCare</span>
-              <ChevronRight className="w-3 h-3 text-slate-400 hidden sm:inline shrink-0" />
-              <span className="text-[#172B35] font-bold capitalize truncate">{activeMenu.replace('_', ' ')}</span>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-xl font-extrabold text-[#0E3A5D] truncate">
+                Welcome {user?.first_name || user?.username}!
+              </h1>
+              <div className="flex items-center space-x-1.5 text-[11px] font-medium text-[#64748B] min-w-0">
+                <span className="capitalize truncate">{activeMenu.replace('_', ' ')}</span>
+                {isEmployee && user?.employee_role && (
+                  <>
+                    <span>•</span>
+                    <span className="text-[#159B72] font-bold uppercase">{user.employee_role}</span>
+                  </>
+                )}
+              </div>
             </div>
 
             {/* Associated Pharmacy Name for Owner & Staff */}
             {(isOwner || isEmployee) && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F0FDF8] border border-[#159B72]/20 text-[#087653] text-xs font-bold min-w-0 max-w-[145px] sm:max-w-[240px] lg:max-w-xs">
+              <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E8F7F2] border border-[#159B72]/25 text-[#087653] text-xs font-bold min-w-0 max-w-[240px]">
                 <Building2 className="w-3.5 h-3.5 text-[#159B72] shrink-0" />
                 <span className="truncate">
                   {user?.pharmacy?.name || 'Pharmacy Unassigned'}

@@ -16,6 +16,7 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
     SpectacularRedocView,
 )
+from accounts.views import ContactUsView
 
 
 APP_VERSION = os.environ.get('DISPENSARYCARE_VERSION', '1.1.0')
@@ -55,7 +56,9 @@ DEFAULT_PUBLIC_APK_URL = (
 
 def latest_apk_redirect(request):
     target_url = os.environ.get("LATEST_APK_URL", DEFAULT_PUBLIC_APK_URL)
-    return HttpResponseRedirect(target_url)
+    response = HttpResponseRedirect(target_url)
+    response["Content-Disposition"] = 'attachment; filename="DispensaryCare.apk"'
+    return response
 
 
 urlpatterns = [
@@ -63,6 +66,7 @@ urlpatterns = [
 
     path('api/health/', health_check, name='health-check'),
     path('api/app/latest-apk/', latest_apk_redirect, name='latest-apk'),
+    path('api/contact/', ContactUsView.as_view(), name='public-contact'),
 
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path(

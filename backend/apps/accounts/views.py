@@ -863,3 +863,108 @@ class OwnerAccountReactivateView(APIView):
 
         AuditLog.log_action('OWNER_ACCOUNT_SELF_REACTIVATED', user=user, pharmacy=pharmacy, target_type='User', target_id=user.id)
         return Response({"message": "Your pharmacy owner account has been reactivated. You can now sign in."}, status=status.HTTP_200_OK)
+
+
+class ContactUsView(APIView):
+    """
+    Public Contact Us endpoint for enquiries, complaints, and suggestions.
+    Includes validation, honeypot spam protection, IP rate-limiting, and SMTP delivery
+    to dispensarycare@gmail.com with the submitter's email as Reply-To.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        from django.core.cache import cache
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from django.core.mail import EmailMessage
+        from django.core.validators import validate_email
+        from django.utils import timezone
+
+        data = request.data or {}
+
+        # Honeypot spam trap
+        if str(data.get('website') or '').strip():
+            return Response(
+                {"message": "Thank you for contacting DispensaryCare. Your message has been received."},
+                status=status.HTTP_200_OK,
+            )
+
+        # Rate limiting by client IP (max 5 submissions per hour)
+        forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        client_ip = forwarded_for.split(',')[0].strip() if forwarded_for else (request.META.get('REMOTE_ADDR') or 'unknown')
+        rate_key = f"dc_contact_rate:{client_ip}"
+        attempts = cache.get(rate_key, 0)
+        if attempts >= 5:
+            return Response(
+                {"detail": "Too many contact requests. Please wait a little while before sending another message."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        name = str(data.get('name') or '').strip()
+        email = str(data.get('email') or '').strip()
+        sender_type = str(data.get('sender_type') or '').strip().upper()
+        subject = str(data.get('subject') or '').strip()[:150]
+        message = str(data.get('message') or '').strip()[:3000]
+
+        if not name or len(name) < 2:
+            return Response({"detail": "Please enter your full name."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(name) > 120:
+            return Response({"detail": "Name must be 120 characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not email:
+            return Response({"detail": "Please enter your email address."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return Response({"detail": "Please enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if sender_type not in ('CUSTOMER', 'PHARMACY'):
+            return Response(
+                {"detail": "Please select whether you are a Customer or a Pharmacy."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        sender_label = 'Customer' if sender_type == 'CUSTOMER' else 'Pharmacy'
+        email_subject = f"[DispensaryCare Contact - {sender_label}] {subject or 'General Enquiry'}"
+        email_body = (
+            f"New Contact Form Submission on DispensaryCare\n"
+            f"--------------------------------------------------\n"
+            f"Name: {name}\n"
+            f"Email: {email}\n"
+            f"Sender Type: {sender_label}\n"
+            f"Subject: {subject or 'General Enquiry'}\n"
+            f"Submitted At (UTC): {timezone.now().isoformat()}\n\n"
+            f"Message:\n"
+            f"{message or '(No message body provided)'}\n"
+        )
+
+        try:
+            mail = EmailMessage(
+                subject=email_subject,
+                body=email_body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=['dispensarycare@gmail.com'],
+                reply_to=[email],
+            )
+            mail.send(fail_silently=False)
+        except Exception:
+            return Response(
+                {
+                    "detail": (
+                        "We could not deliver your message right now. "
+                        "Please try again shortly or email dispensarycare@gmail.com directly."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        cache.set(rate_key, attempts + 1, timeout=3600)
+        return Response(
+            {
+                "message": (
+                    "Thank you for reaching out! Your message has been sent to the DispensaryCare team, "
+                    "and we will reply to your email address shortly."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )

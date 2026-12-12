@@ -196,7 +196,7 @@ export const CustomerLogin: React.FC<CustomerLoginProps> = ({
                 onClick={onNavigateRegister}
                 className="font-bold text-[#159B72] hover:underline"
               >
-                Join DispensaryCare
+                Create Account
               </button>
             </p>
           </div>

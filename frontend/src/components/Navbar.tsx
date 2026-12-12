@@ -78,7 +78,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'medicines', label: 'Find Medicine' },
     { id: 'pharmacies', label: 'Find Pharmacy' },
     { id: 'how_it_works', label: 'How It Works' },
-    { id: 'for_pharmacies', label: 'For Pharmacy Owners' },
+    { id: 'for_pharmacies', label: 'For Pharmacies' },
+    { id: 'contact', label: 'Contact' },
   ];
 
   const handleNavClick = (id: string) => {

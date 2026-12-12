@@ -61,3 +61,25 @@ jobs:
           prerelease: false
           make_latest: true
           files: DispensaryCare.apk
+
+      - name: Sync DispensaryCare.apk to Supabase Public Storage (if configured)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set; skipping Supabase Storage APK upload."
+            exit 0
+          fi
+          curl -sfX POST "$SUPABASE_URL/storage/v1/bucket" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"app-releases","name":"app-releases","public":true}' || true
+          curl -sfX POST "$SUPABASE_URL/storage/v1/object/app-releases/DispensaryCare.apk" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "x-upsert: true" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@../DispensaryCare.apk"
+          echo "Uploaded DispensaryCare.apk to Supabase Storage."

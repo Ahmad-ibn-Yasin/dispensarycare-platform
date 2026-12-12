@@ -943,8 +943,14 @@ export const PwaMobileShell: React.FC = () => {
               )}
               <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
                 <a
+                  href="/contact"
+                  className="w-full py-2.5 rounded-xl bg-[#E8F7F2] text-[#087653] text-xs font-bold text-center"
+                >
+                  Contact Support (dispensarycare@gmail.com)
+                </a>
+                <a
                   href="/?pwa=0"
-                  className="w-full py-2.5 rounded-xl bg-slate-100 text-[#172B35] text-xs font-bold text-center"
+                  className="w-full py-2.5 rounded-xl bg-slate-100 text-[#0E3A5D] text-xs font-bold text-center"
                 >
                   Open Full Website View
                 </a>

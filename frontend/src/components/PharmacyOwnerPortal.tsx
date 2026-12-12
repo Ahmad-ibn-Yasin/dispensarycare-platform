@@ -387,39 +387,138 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
         )}
       </div>
 
-      {/* SECTION 1: OVERVIEW */}
-      {activeTab === 'overview' && (
+      {/* SECTION 1: OVERVIEW (Reference 2 KPI Strip & Analytics) */}
+      {activeTab === 'overview' && (() => {
+        const totalProducts = liveBatches.length;
+        const liveAvailUnits = liveBatches.reduce((sum, b) => sum + Number(b.available_stock || 0), 0);
+        const liveSoldUnits = liveBatches.reduce((sum, b) => sum + Number(b.sold_stock || 0), 0);
+        const outOfStockCount = liveBatches.filter((b) => Number(b.available_stock || 0) <= 0).length;
+        const totalUnitsAll = Math.max(liveAvailUnits + liveSoldUnits, 1);
+        const soldPct = Math.round((liveSoldUnits / totalUnitsAll) * 100);
+        const availPct = 100 - soldPct;
+
+        return (
         <div className="space-y-6">
-          {/* KPI Statistics Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft space-y-1">
-              <span className="text-xs font-semibold text-[#718096] uppercase">Today's Counter POS Sales</span>
-              <div className="text-2xl font-black text-[#172B35]">Rs 48,250</div>
-              <span className="text-[11px] text-emerald-600 font-semibold flex items-center">
-                <ArrowUpRight className="w-3.5 h-3.5 mr-0.5" /> +14.2% vs yesterday
-              </span>
-            </div>
-
-            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft space-y-1">
-              <span className="text-xs font-semibold text-[#718096] uppercase">Stock Valuation</span>
-              <div className="text-2xl font-black text-[#159B72]">Rs 684,200</div>
-              <span className="text-[11px] text-[#718096]">Across 492 active batches</span>
-            </div>
-
-            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft space-y-1">
-              <span className="text-xs font-semibold text-[#718096] uppercase">Near Expiry Alerts (&lt;60d)</span>
-              <div className="text-2xl font-black text-rose-600">2 Batches</div>
-              <button onClick={() => selectTab('expiry')} className="text-[11px] text-rose-700 font-semibold hover:underline">
-                View FEFO Priority →
+          {/* Over View 4-Card Strip */}
+          <div className="bg-white rounded-3xl border border-[#DCE7F0] shadow-soft p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#0E3A5D]">Over View</h3>
+              <button
+                onClick={fetchLivePharmacyData}
+                className="text-xs font-bold text-[#159B72] hover:underline inline-flex items-center gap-1"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh Live Data</span>
               </button>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="rounded-2xl p-4 border border-[#DCE7F0] bg-[#F9FCFE] flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-[#E8F7F2] text-[#159B72] flex items-center justify-center font-extrabold text-base shrink-0">
+                  Rx
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-[#0E3A5D]">{totalProducts}</div>
+                  <div className="text-xs font-semibold text-[#64748B]">Active Batches</div>
+                </div>
+              </div>
 
-            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft space-y-1">
-              <span className="text-xs font-semibold text-[#718096] uppercase">Online Marketplace Orders</span>
-              <div className="text-2xl font-black text-[#12A89D]">{liveOrders.length} Orders</div>
-              <button onClick={() => selectTab('online_orders')} className="text-[11px] text-[#12A89D] font-semibold hover:underline">
-                View Live Orders ({liveOrders.filter(o => o.status === 'PENDING').length} Pending) →
-              </button>
+              <div
+                onClick={() => selectTab('online_orders')}
+                className="cursor-pointer rounded-2xl p-4 border border-[#DCE7F0] bg-[#F9FCFE] hover:border-[#159B72] transition flex items-center gap-3.5"
+              >
+                <div className="w-11 h-11 rounded-xl bg-[#E6F1FA] text-[#0E3A5D] flex items-center justify-center shrink-0">
+                  <ShoppingCart className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-[#0E3A5D]">{liveOrders.length}</div>
+                  <div className="text-xs font-semibold text-[#64748B]">
+                    Orders ({liveOrders.filter(o => o.status === 'PENDING').length} Pending)
+                  </div>
+                </div>
+              </div>
+
+              <div
+                onClick={() => selectTab('inventory')}
+                className="cursor-pointer rounded-2xl p-4 border border-[#DCE7F0] bg-[#F9FCFE] hover:border-[#159B72] transition flex items-center gap-3.5"
+              >
+                <div className="w-11 h-11 rounded-xl bg-[#E8F7F2] text-[#087653] flex items-center justify-center shrink-0">
+                  <ArrowUpRight className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-[#0E3A5D]">{liveAvailUnits}</div>
+                  <div className="text-xs font-semibold text-[#64748B]">Total Available Units</div>
+                </div>
+              </div>
+
+              <div
+                onClick={() => selectTab('low_stock')}
+                className="cursor-pointer rounded-2xl p-4 border border-amber-200 bg-amber-50/60 hover:border-amber-400 transition flex items-center gap-3.5"
+              >
+                <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-amber-900">{outOfStockCount}</div>
+                  <div className="text-xs font-semibold text-amber-800">Out of Stock Batches</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Analytics Row: Inventory Values Donut + Top Stock Bars */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="bg-white rounded-3xl border border-[#DCE7F0] shadow-soft p-5 flex flex-col justify-between">
+              <h3 className="font-extrabold text-sm text-[#0E3A5D] mb-4">Inventory Values</h3>
+              <div className="flex items-center justify-center gap-6 my-2">
+                <div
+                  className="w-28 h-28 rounded-full flex items-center justify-center relative"
+                  style={{
+                    background: `conic-gradient(#1E4356 0% ${availPct}%, #B8CBD8 ${availPct}% 100%)`,
+                  }}
+                >
+                  <div className="w-16 h-16 rounded-full bg-white flex flex-col items-center justify-center text-center">
+                    <span className="text-sm font-extrabold text-[#0E3A5D]">{availPct}%</span>
+                    <span className="text-[9px] text-[#64748B] font-semibold">In Stock</span>
+                  </div>
+                </div>
+                <div className="space-y-2.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded bg-[#B8CBD8]" />
+                    <span className="text-[#64748B] font-semibold">Sold units ({soldPct}%)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded bg-[#1E4356]" />
+                    <span className="text-[#0E3A5D] font-bold">Available ({availPct}%)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-3xl border border-[#DCE7F0] shadow-soft p-5 space-y-3 lg:col-span-2">
+              <h3 className="font-extrabold text-sm text-[#0E3A5D]">Top Batches by Available Stock</h3>
+              {liveBatches.length === 0 ? (
+                <p className="text-xs text-[#64748B] py-4">No live batches loaded yet. Add inward stock to populate analytics.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {liveBatches.slice(0, 5).map((b: any) => {
+                    const maxQty = Math.max(...liveBatches.slice(0, 5).map((x: any) => Number(x.available_stock || 0)), 1);
+                    const pct = Math.max(8, Math.round((Number(b.available_stock || 0) / maxQty) * 100));
+                    return (
+                      <div key={b.id} className="grid grid-cols-12 items-center gap-3 text-xs">
+                        <span className="col-span-4 truncate font-semibold text-[#0E3A5D]">
+                          {b.medicine_name || b.batch_number}
+                        </span>
+                        <div className="col-span-6 h-2.5 rounded-full bg-[#EDF3F7] overflow-hidden">
+                          <div className="h-full rounded-full bg-[#1E4356]" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="col-span-2 text-right font-bold text-[#159B72]">
+                          {b.available_stock} u
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -497,7 +596,8 @@ export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* SECTION 2: MEDICINE INVENTORY */}
       {activeTab === 'inventory' && (
