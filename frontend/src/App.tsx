@@ -131,6 +131,10 @@ const AppContent: React.FC = () => {
           ? `/?view=medicines&search=${encodeURIComponent(medicineSearchQuery)}`
           : '/?view=medicines';
         window.history.pushState(null, '', nextUrl);
+      } else if (view === 'contact') {
+        if (window.location.pathname !== '/contact') {
+          window.history.pushState(null, '', '/contact');
+        }
       } else if (window.location.pathname !== '/' || window.location.search) {
         window.history.pushState(null, '', '/');
       }

@@ -106,12 +106,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <BrandLogo onClick={() => handleNavClick('home')} size="md" />
 
           {/* CENTER: Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-0.5">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`relative px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-150 whitespace-nowrap ${
+                className={`relative px-3 py-2 rounded-xl text-[13px] font-semibold transition-all duration-150 whitespace-nowrap ${
                   isActive(item.id)
                     ? 'text-[#159B72] bg-[#159B72]/8 font-bold'
                     : 'text-[#64748B] hover:text-[#172B35] hover:bg-slate-50'
