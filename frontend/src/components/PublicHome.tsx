@@ -1,27 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
-  Building2,
+  Baby,
   CheckCircle,
-  ChevronRight,
-  Clock,
   Download,
-  FileCheck2,
-  Heart,
-  MapPin,
-  Package,
-  Phone,
+  Flame,
+  Headphones,
+  HeartPulse,
+  MoreHorizontal,
   Pill,
   Search,
-  Shield,
+  ShieldCheck,
+  ShieldPlus,
+  ShoppingBag,
   Smartphone,
-  Sparkles,
-  Star,
-  Stethoscope,
+  Store,
   Thermometer,
-  TrendingUp,
-  Truck,
   Users,
+  Wind,
+  Zap,
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { BrandLogo } from './Navbar';
@@ -35,6 +32,8 @@ import {
 const ANDROID_APK_DOWNLOAD_URL =
   'https://dispensarycare.vercel.app/api/app/latest-apk/';
 
+const POPULAR_SEARCHES = ['Fever', 'Allergy', 'Pain Relief', 'Cough', 'Flu', 'Vitamins'];
+
 interface PublicHomeProps {
   onOpenCustomerLogin: () => void;
   onOpenPharmacyLogin: () => void;
@@ -44,14 +43,11 @@ interface PublicHomeProps {
   onOpenCart?: () => void;
 }
 
-// ============================================================
-//  SECTION 1 — HERO (Reference 1 Layout + Original DispensaryCare Content)
-// ============================================================
-const HeroSection: React.FC<{
-  onNavigate: (v: string) => void;
-  onSearchMedicine?: (query: string) => void;
-  onOpenCustomerLogin: () => void;
-}> = ({ onNavigate, onSearchMedicine, onOpenCustomerLogin }) => {
+export const PublicHome: React.FC<PublicHomeProps> = ({
+  onOpenPharmacyLogin,
+  onNavigate,
+  onSearchMedicine,
+}) => {
   const [quickSearch, setQuickSearch] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [didYouMean, setDidYouMean] = useState<string[]>([]);
@@ -98,68 +94,139 @@ const HeroSection: React.FC<{
     submitQuery(quickSearch);
   };
 
+  const healthNeeds = [
+    {
+      label: 'Fever',
+      query: 'Fever',
+      Icon: Thermometer,
+      bg: 'bg-[#E6F7F1]',
+      color: 'text-[#159B72]',
+    },
+    {
+      label: 'Allergy',
+      query: 'Allergy',
+      Icon: Wind,
+      bg: 'bg-[#FFF5E6]',
+      color: 'text-[#D97706]',
+    },
+    {
+      label: 'Pain Relief',
+      query: 'Panadol',
+      Icon: Pill,
+      bg: 'bg-[#E8F7F2]',
+      color: 'text-[#087653]',
+    },
+    {
+      label: 'Heart Care',
+      query: 'Heart',
+      Icon: HeartPulse,
+      bg: 'bg-[#FEECEF]',
+      color: 'text-rose-500',
+    },
+    {
+      label: 'Baby Care',
+      query: 'Syrup',
+      Icon: Baby,
+      bg: 'bg-[#FEF3C7]',
+      color: 'text-amber-600',
+    },
+    {
+      label: 'Wellness',
+      query: 'Vitamin',
+      Icon: ShieldPlus,
+      bg: 'bg-[#E8F7F2]',
+      color: 'text-[#159B72]',
+    },
+    {
+      label: 'More',
+      query: '',
+      Icon: MoreHorizontal,
+      bg: 'bg-[#EDF3F7]',
+      color: 'text-[#159B72]',
+    },
+  ];
+
   return (
-    <section className="relative overflow-hidden bg-gradient-hero pt-8 pb-16 lg:pt-12 lg:pb-20">
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] rounded-full bg-[#159B72]/8 blur-3xl pointer-events-none translate-x-1/3 -translate-y-1/4" />
-      <div className="absolute bottom-0 left-0 w-[400px] h-[400px] rounded-full bg-[#0E3A5D]/8 blur-3xl pointer-events-none -translate-x-1/3 translate-y-1/3" />
+    <div className="bg-[#F5FAF8] text-[#172B35]">
+      {/* ============================================================
+          SECTION 1 — HERO (Reference Layout + Exact Heading & Bar)
+         ============================================================ */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#FFFFFF] via-[#F4FBF8] to-[#E6F7F0] pt-8 pb-16 lg:pt-12 lg:pb-20">
+        {/* Right-side genuine pharmacist photograph */}
+        <div className="hidden lg:block absolute inset-y-0 right-0 w-[50%] pointer-events-none">
+          <img
+            src="/assets/hero-pharmacist.jpg"
+            alt="Verified DispensaryCare Pharmacist"
+            className="w-full h-full object-cover object-top"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#F6FCF9] via-[#F6FCF9]/65 to-transparent" />
+        </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid lg:grid-cols-2 gap-12 items-center">
-          {/* Left column — original DispensaryCare text + search */}
-          <div className="animate-fade-in-up">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#DCE7F0] text-xs font-bold text-[#0E3A5D] shadow-xs mb-5">
-              <span className="w-2 h-2 rounded-full bg-[#159B72] animate-pulse" />
-              Verified Pharmacies Across Pakistan
-            </div>
+        {/* Sweeping mint/emerald wave accent */}
+        <svg
+          viewBox="0 0 1440 220"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="hidden lg:block absolute bottom-0 left-0 right-0 w-full h-24 pointer-events-none"
+        >
+          <path
+            d="M0,120 C340,210 680,175 1020,85 C1210,35 1350,15 1440,5 L1440,220 L0,220 Z"
+            fill="#159B72"
+            fillOpacity="0.16"
+          />
+          <path
+            d="M780,190 C1020,165 1230,90 1440,12 L1440,220 L780,220 Z"
+            fill="#159B72"
+            fillOpacity="0.78"
+          />
+        </svg>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.35rem] font-extrabold text-[#0E3A5D] leading-[1.1] tracking-tight">
-              Find Your Medicine at a{' '}
-              <span className="text-[#159B72] italic font-extrabold">Nearby Pharmacy</span>
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <h1 className="text-3xl sm:text-5xl font-extrabold text-[#172B35] leading-[1.12] tracking-tight mb-3">
+              Find Medicine at{' '}
+              <span className="text-[#159B72]">Nearby Pharmacy</span>
             </h1>
-            <div className="w-16 h-1 bg-[#159B72] rounded-full my-5" />
 
-            <p className="text-[#475569] text-base sm:text-lg leading-relaxed mb-7 max-w-lg">
+            <p className="text-[#475569] text-sm sm:text-base leading-relaxed mb-6 max-w-xl">
               Search real-time stock, compare prices from local chemists, and place orders for counter pickup or home delivery — all for free.
             </p>
 
-            {/* Quick search bar with live suggestions */}
-            <div className="relative max-w-lg mb-6">
+            {/* Large Pill-Shaped Medicine-Only Search Bar */}
+            <div className="relative max-w-xl mb-4">
               <form
                 onSubmit={handleQuickSearch}
-                className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white p-2 rounded-2xl border border-[#DCE7F0] shadow-soft"
+                className="flex items-center gap-2 bg-white p-1.5 pl-4 rounded-full border border-slate-200/90 shadow-lg"
               >
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={quickSearch}
-                    onFocus={() => setShowSuggestions(true)}
-                    onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
-                    onChange={(e) => {
-                      setQuickSearch(e.target.value);
-                      setShowSuggestions(true);
-                    }}
-                    placeholder="Search a medicine (e.g. Panadol, Brufen)..."
-                    className="w-full pl-10 pr-3 py-3 text-sm font-medium text-[#172B35] placeholder:text-slate-400 bg-transparent outline-none"
-                  />
-                </div>
+                <Search className="w-4 h-4 text-[#64748B] shrink-0" />
+                <input
+                  type="text"
+                  value={quickSearch}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                  onChange={(e) => {
+                    setQuickSearch(e.target.value);
+                    setShowSuggestions(true);
+                  }}
+                  placeholder="Search medicine name..."
+                  className="w-full py-2.5 px-2 text-sm font-medium text-[#172B35] placeholder:text-slate-400 bg-transparent outline-none"
+                />
                 <button
                   type="submit"
-                  className="px-5 py-3 rounded-xl bg-[#0E3A5D] hover:bg-[#0B2D48] text-white text-sm font-bold whitespace-nowrap w-full sm:w-auto transition inline-flex items-center justify-center gap-2"
+                  className="px-6 py-2.5 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-sm font-bold transition shadow-brand shrink-0"
                 >
-                  <span>Search</span>
-                  <ArrowRight className="w-4 h-4" />
+                  Search
                 </button>
               </form>
 
               {showSuggestions && (suggestions.length > 0 || didYouMean.length > 0) && (
-                <div className="absolute left-0 right-0 mt-1.5 bg-white border border-[#DCE7F0] rounded-2xl shadow-lg z-30 overflow-hidden">
+                <div className="absolute left-2 right-2 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl z-30 overflow-hidden">
                   {suggestions.map((s) => (
                     <button
                       key={s}
                       type="button"
                       onMouseDown={() => submitQuery(s)}
-                      className="w-full text-left px-4 py-2.5 text-sm text-[#172B35] hover:bg-[#EDF8F4] flex items-center gap-2 border-b border-slate-100 last:border-b-0"
+                      className="w-full text-left px-4 py-2.5 text-sm text-[#172B35] hover:bg-[#EBF9F3] flex items-center gap-2 border-b border-slate-100 last:border-b-0"
                     >
                       <Search className="w-3.5 h-3.5 text-[#159B72]" />
                       <span className="font-medium">{s}</span>
@@ -184,33 +251,38 @@ const HeroSection: React.FC<{
               )}
             </div>
 
-            {/* Quick actions */}
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => onNavigate('medicines')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-[#F4F8FB] text-[#0E3A5D] border border-[#DCE7F0] text-sm font-bold shadow-xs transition"
-              >
-                <Pill className="w-4 h-4 text-[#159B72]" />
-                <span>Browse Medicines</span>
-              </button>
-              <button
-                onClick={() => onNavigate('pharmacies')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-[#F4F8FB] text-[#0E3A5D] border border-[#DCE7F0] text-sm font-bold shadow-xs transition"
-              >
-                <MapPin className="w-4 h-4 text-[#159B72]" />
-                <span>Find Pharmacies</span>
-              </button>
+            {/* Popular Searches Chips */}
+            <div className="flex flex-wrap items-center gap-2 mb-5">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#172B35]">
+                <Flame className="w-3.5 h-3.5 text-orange-500" />
+                Popular Searches:
+              </span>
+              {POPULAR_SEARCHES.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => submitQuery(chip)}
+                  className="px-3 py-1 rounded-full bg-white hover:bg-[#E8F7F2] text-[#172B35] hover:text-[#087653] border border-slate-200/80 text-xs font-semibold shadow-2xs transition"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
+            {/* Primary APK Download + Optional PWA Install */}
+            <div className="flex flex-wrap items-center gap-2.5">
               <a
                 href={ANDROID_APK_DOWNLOAD_URL}
                 download="DispensaryCare.apk"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0E3A5D] hover:bg-[#0B2D48] text-white text-sm font-bold shadow-sm transition"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0E4433] hover:bg-[#082E22] text-white text-xs sm:text-sm font-bold shadow-sm transition"
               >
-                <Smartphone className="w-4 h-4 text-[#12A89D]" />
-                <span>Download Android App</span>
-                <Download className="w-3.5 h-3.5 opacity-80" />
+                <Download className="w-4 h-4" />
+                <span>Download APK</span>
+                <Smartphone className="w-4 h-4 opacity-85" />
               </a>
+
               {!isStandalonePwa() && (
                 <button
                   type="button"
@@ -224,470 +296,231 @@ const HeroSection: React.FC<{
                       setPwaNotice(null);
                     }
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#E8F7F2] hover:bg-[#159B72]/15 text-[#087653] border border-[#159B72]/30 text-sm font-bold transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-[#EBF9F3] text-[#087653] border border-[#159B72]/30 text-xs font-bold transition shadow-xs"
                 >
-                  <Download className="w-4 h-4 text-[#159B72]" />
+                  <Download className="w-3.5 h-3.5 text-[#159B72]" />
                   <span>{pwaInstallable ? 'Install Web App' : 'Install App (PWA)'}</span>
                 </button>
               )}
-              <button
-                onClick={onOpenCustomerLogin}
-                className="text-sm font-bold text-[#159B72] hover:text-[#087653] inline-flex items-center gap-1 px-2 transition"
-              >
-                <span>Track an order</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
             </div>
 
             {pwaNotice && (
-              <p className="mt-2.5 text-xs font-medium text-[#087653] bg-[#E8F7F2] border border-[#159B72]/20 rounded-xl px-3 py-2 max-w-lg">
+              <p className="mt-2.5 text-xs font-medium text-[#087653] bg-white/95 border border-[#159B72]/20 rounded-xl px-3.5 py-2 max-w-lg shadow-xs">
                 {pwaNotice}
               </p>
             )}
           </div>
+        </div>
+      </section>
 
-          {/* Right column — Original Pharmacy & Medicine Showcase in Reference 1 Clinical Frame */}
-          <div className="hidden lg:block animate-fade-in-up animate-delay-200">
-            <div className="bg-white/85 backdrop-blur rounded-[2rem] p-6 shadow-soft border border-[#DCE7F0] space-y-4">
-              <div className="flex items-center justify-between bg-[#F4F8FB] rounded-2xl p-4 border border-[#DCE7F0]">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#159B72]/20 p-1.5 flex items-center justify-center shrink-0">
-                    <img src="/assets/logo.png" alt="DispensaryCare" className="w-full h-full object-contain" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-extrabold text-[#0E3A5D]">Live Pharmacy Network</div>
-                    <div className="text-xs text-[#159B72] font-semibold flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-[#159B72] animate-pulse" />
-                      Real-time shelf availability
-                    </div>
-                  </div>
-                </div>
-                <span className="px-3 py-1 rounded-full bg-[#E8F7F2] text-[#087653] text-[11px] font-bold border border-[#159B72]/20">
-                  Licensed
-                </span>
-              </div>
+      {/* ============================================================
+          SECTION 2 — EXPLORE BY HEALTH NEED (Floating White Card)
+         ============================================================ */}
+      <section className="relative z-20 -mt-9 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto bg-white rounded-3xl border border-slate-200/70 shadow-soft px-5 py-5 sm:px-7">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-5">
+            <div className="shrink-0">
+              <h2 className="text-lg sm:text-xl font-extrabold text-[#172B35] leading-tight">
+                Explore by <br className="hidden lg:block" />
+                <span className="text-[#159B72]">Health Need</span>
+              </h2>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  {
-                    icon: <Shield className="w-5 h-5 text-[#159B72]" />,
-                    title: 'Verified Chemists',
-                    sub: 'Official drug sale licences checked',
-                    bg: 'bg-white',
-                    border: 'border-[#DCE7F0]',
-                  },
-                  {
-                    icon: <FileCheck2 className="w-5 h-5 text-[#0E3A5D]" />,
-                    title: 'Prescription Safe',
-                    sub: 'Pharmacist phone check before dispatch',
-                    bg: 'bg-[#F4F8FB]',
-                    border: 'border-[#DCE7F0]',
-                  },
-                  {
-                    icon: <Heart className="w-5 h-5 text-rose-500" />,
-                    title: 'No Account Needed',
-                    sub: 'Compare prices freely anytime',
-                    bg: 'bg-white',
-                    border: 'border-[#DCE7F0]',
-                  },
-                  {
-                    icon: <Truck className="w-5 h-5 text-amber-600" />,
-                    title: 'Pay Cash on Handover',
-                    sub: 'Counter pickup or doorstep delivery',
-                    bg: 'bg-amber-50/70',
-                    border: 'border-amber-200/70',
-                  },
-                ].map((card, i) => (
-                  <div
-                    key={i}
-                    className={`${card.bg} border ${card.border} rounded-2xl p-4 shadow-xs card-interactive`}
-                  >
-                    <div className="mb-2.5">{card.icon}</div>
-                    <h3 className="font-bold text-xs text-[#0E3A5D] mb-1">{card.title}</h3>
-                    <p className="text-[11px] text-[#64748B] leading-relaxed">{card.sub}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 flex-1">
+              {healthNeeds.map(({ label, query, Icon, bg, color }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => submitQuery(query)}
+                  className="group bg-[#F9FCFB] hover:bg-[#EBF9F3] rounded-2xl border border-slate-200/70 hover:border-[#159B72]/40 p-3 flex flex-col items-center justify-center gap-2 transition-all duration-150"
+                >
+                  <div className={`w-11 h-11 rounded-full ${bg} ${color} flex items-center justify-center group-hover:scale-105 transition-transform`}>
+                    <Icon className="w-5 h-5" />
                   </div>
-                ))}
-              </div>
+                  <span className="text-xs font-bold text-[#172B35] text-center whitespace-nowrap">
+                    {label}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
-      </div>
-    </section>
-  );
-};
+      </section>
 
-// ============================================================
-//  SECTION 2 — FLOATING STATS BAR (Reference 1 Ribbon + Original Stats)
-// ============================================================
-const StatsBar: React.FC = () => (
-  <section className="relative z-20 -mt-8 px-4 sm:px-6 lg:px-8">
-    <div className="max-w-5xl mx-auto bg-white rounded-2xl border border-[#DCE7F0] shadow-soft px-5 py-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center divide-y md:divide-y-0 md:divide-x divide-slate-100">
-        {[
-          { value: '50+', label: 'Verified Pharmacies', color: 'text-[#159B72]' },
-          { value: '5000+', label: 'Medicines Listed', color: 'text-[#0E3A5D]' },
-          { value: '4 Cities', label: 'Currently Covered', color: 'text-[#172B35]' },
-          { value: 'Free', label: 'To Search & Browse', color: 'text-amber-600' },
-        ].map((stat, i) => (
-          <div key={i} className="pt-2 md:pt-0 px-2 animate-fade-in-up" style={{ animationDelay: `${0.1 * i}s` }}>
-            <div className={`text-2xl sm:text-3xl font-black ${stat.color} mb-1`}>{stat.value}</div>
-            <div className="text-xs text-[#64748B] font-semibold">{stat.label}</div>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-);
-
-// ============================================================
-//  SECTION 2B — EXPLORE EVERYDAY CARE (Original Categories + Ref 1 Card Style)
-// ============================================================
-const CategoriesStrip: React.FC<{ onNavigate: (v: string) => void }> = ({ onNavigate }) => {
-  const items = [
-    { icon: <Pill className="w-5 h-5" />, label: 'Pain & Fever', sub: 'Tablets & syrups', color: 'text-[#159B72] bg-[#E8F7F2]' },
-    { icon: <Stethoscope className="w-5 h-5" />, label: 'Antibiotics', sub: 'Prescription care', color: 'text-[#0E3A5D] bg-[#E6F1FA]' },
-    { icon: <Heart className="w-5 h-5" />, label: 'Heart & BP', sub: 'Daily essentials', color: 'text-rose-600 bg-rose-50' },
-    { icon: <Thermometer className="w-5 h-5" />, label: 'Cold & Flu', sub: 'Seasonal relief', color: 'text-sky-600 bg-sky-50' },
-    { icon: <Sparkles className="w-5 h-5" />, label: 'Vitamins', sub: 'Wellness & immunity', color: 'text-amber-600 bg-amber-50' },
-    { icon: <Package className="w-5 h-5" />, label: 'First Aid', sub: 'Bandages & care', color: 'text-purple-600 bg-purple-50' },
-  ];
-
-  return (
-    <section className="py-9 bg-[#F4F8FB]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0E3A5D]">Explore Everyday Care</h2>
-            <p className="text-xs sm:text-sm text-[#64748B] mt-1">
-              Find genuine medicines and healthcare essentials from local pharmacies near you.
-            </p>
-          </div>
-          <button
-            onClick={() => onNavigate('medicines')}
-            className="text-xs font-bold text-[#159B72] hover:text-[#087653] inline-flex items-center gap-1 transition"
-          >
-            Browse all medicines <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-          {items.map((item, idx) => (
-            <button
-              key={idx}
-              onClick={() => onNavigate('medicines')}
-              className="bg-white rounded-2xl p-4 border border-[#DCE7F0] shadow-xs card-interactive text-left flex flex-col gap-2.5 group"
-            >
-              <div className={`w-10 h-10 rounded-xl ${item.color} flex items-center justify-center transition-transform group-hover:scale-105`}>
-                {item.icon}
+      {/* ============================================================
+          SECTION 3 — 3-CARD PROMO ROW (How Works, Pharmacy Owners, App)
+         ============================================================ */}
+      <section className="py-7 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Card 1: How DispensaryCare Works (5 cols) */}
+          <div className="lg:col-span-5 bg-[#EBF9F3] border border-[#D3EFE3] rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-5">
+            <div className="space-y-3 text-center sm:text-left shrink-0">
+              <div className="w-11 h-11 rounded-full bg-white text-[#159B72] flex items-center justify-center shadow-xs mx-auto sm:mx-0">
+                <Search className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-extrabold text-[#0E3A5D]">{item.label}</div>
-                <div className="text-[11px] text-[#64748B]">{item.sub}</div>
+                <h3 className="text-base font-extrabold text-[#172B35] leading-snug">
+                  How DispensaryCare Works
+                </h3>
+                <p className="text-xs text-[#475569] mt-0.5">Find. Compare. Order.</p>
               </div>
-            </button>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-};
-
-// ============================================================
-//  SECTION 3 — HOW IT WORKS (Original 3 Steps + Reference 1 Framing)
-// ============================================================
-const HowItWorksMini: React.FC<{ onNavigate: (v: string) => void }> = ({ onNavigate }) => (
-  <section className="py-10 bg-white border-y border-[#E2ECF3]">
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="text-center mb-6">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#E8F7F2] text-[#087653] text-xs font-bold mb-3">
-          Easy 3-Step Process
-        </div>
-        <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0E3A5D] mb-3">
-          Getting Your Medicine is Simple
-        </h2>
-        <p className="text-[#64748B] text-sm max-w-xl mx-auto">
-          No complicated forms, no hidden fees, no surprises — just find, order, and pick up.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        {[
-          {
-            step: '1',
-            icon: <Search className="w-6 h-6 text-[#159B72]" />,
-            title: 'Search Your Medicine',
-            desc: 'Type the medicine name or the active ingredient. See which pharmacies nearby have it in stock and at what price.',
-            color: 'bg-[#E8F7F2] text-[#159B72]',
-          },
-          {
-            step: '2',
-            icon: <Building2 className="w-6 h-6 text-[#0E3A5D]" />,
-            title: 'Pick the Best Pharmacy',
-            desc: 'Compare prices, check distance, and choose a pharmacy that suits you. Pickup or home delivery — your choice.',
-            color: 'bg-[#E6F1FA] text-[#0E3A5D]',
-          },
-          {
-            step: '3',
-            icon: <Phone className="w-6 h-6 text-amber-600" />,
-            title: 'Get a Confirmation Call',
-            desc: 'The pharmacy calls you to confirm your order before packing. You pay cash when you receive your medicine.',
-            color: 'bg-amber-50 text-amber-700',
-          },
-        ].map((s, i) => (
-          <div key={i} className="bg-[#F4F8FB] rounded-3xl p-7 border border-[#DCE7F0] shadow-xs flex flex-col gap-4 card-interactive">
-            <div className="flex items-center gap-4">
-              <div className={`w-12 h-12 rounded-2xl ${s.color} flex items-center justify-center font-black text-lg`}>
-                {s.step}
-              </div>
-              <div className={`w-10 h-10 rounded-xl ${s.color} flex items-center justify-center`}>
-                {s.icon}
-              </div>
-            </div>
-            <div>
-              <h3 className="font-extrabold text-base text-[#0E3A5D] mb-1.5">{s.title}</h3>
-              <p className="text-xs text-[#64748B] leading-relaxed">{s.desc}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="text-center">
-        <button
-          onClick={() => onNavigate('how_it_works')}
-          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-sm font-bold shadow-brand transition"
-        >
-          <span>See the full guide</span>
-          <ChevronRight className="w-4 h-4" />
-        </button>
-      </div>
-    </div>
-  </section>
-);
-
-// ============================================================
-//  SECTION 4 — WHY DISPENSARYCARE (Original Content)
-// ============================================================
-const TrustSection: React.FC = () => (
-  <section className="py-10 bg-[#F4F8FB]">
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="text-center mb-6">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white border border-[#DCE7F0] text-[#0E3A5D] text-xs font-bold mb-3">
-          Why Choose Us
-        </div>
-        <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0E3A5D] mb-3">
-          Pharmacy Shopping You Can Trust
-        </h2>
-        <p className="text-[#64748B] text-sm max-w-lg mx-auto">
-          We care about your safety and your money. Here&apos;s what makes DispensaryCare different.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {[
-          {
-            icon: <Shield className="w-7 h-7 text-[#159B72]" />,
-            title: 'Licensed Pharmacies Only',
-            desc: 'Every pharmacy on our platform has a valid drug sale license checked by our team.',
-            bg: 'bg-white',
-          },
-          {
-            icon: <TrendingUp className="w-7 h-7 text-[#0E3A5D]" />,
-            title: 'Compare Prices Freely',
-            desc: 'See prices from multiple pharmacies side by side — no account needed to browse.',
-            bg: 'bg-white',
-          },
-          {
-            icon: <Clock className="w-7 h-7 text-amber-500" />,
-            title: 'Live Stock Updates',
-            desc: "Pharmacy staff update stock in real time, so you never travel for medicine that isn't there.",
-            bg: 'bg-white',
-          },
-          {
-            icon: <Truck className="w-7 h-7 text-[#12A89D]" />,
-            title: 'Cash on Handover',
-            desc: 'No online payments, no credit cards, no hidden charges. Pay cash when you get your order.',
-            bg: 'bg-white',
-          },
-        ].map((f, i) => (
-          <div
-            key={i}
-            className={`${f.bg} rounded-2xl p-6 border border-[#DCE7F0] shadow-xs card-interactive animate-fade-in-up`}
-            style={{ animationDelay: `${0.1 * i}s` }}
-          >
-            <div className="mb-4">{f.icon}</div>
-            <h3 className="font-extrabold text-sm text-[#0E3A5D] mb-2">{f.title}</h3>
-            <p className="text-xs text-[#64748B] leading-relaxed">{f.desc}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-);
-
-// ============================================================
-//  SECTION 5 — PHARMACY OWNER CTA (Original Content)
-// ============================================================
-const PharmacyOwnerCTA: React.FC<{
-  onOpenPharmacyLogin: () => void;
-  onNavigate: (v: string) => void;
-}> = ({ onOpenPharmacyLogin, onNavigate }) => (
-  <section className="py-10 bg-white border-t border-[#E2ECF3]">
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="bg-navy-clinical rounded-3xl overflow-hidden relative">
-        <div className="relative z-10 p-8 sm:p-12 grid lg:grid-cols-2 gap-10 items-center">
-          <div className="text-white">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#159B72]/20 border border-[#159B72]/30 text-[#12A89D] text-xs font-bold uppercase tracking-wider mb-5">
-              <Building2 className="w-3.5 h-3.5" />
-              For Pharmacy Owners
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold mb-4 leading-tight">
-              Grow Your Pharmacy with DispensaryCare
-            </h2>
-            <p className="text-slate-300 text-sm leading-relaxed mb-6">
-              Get a modern management system for your pharmacy — inventory, billing, staff, and online orders — all in one place. Reach more customers in your city.
-            </p>
-            <div className="flex flex-wrap gap-3">
               <button
-                onClick={() => onNavigate('for_pharmacies')}
-                className="px-6 py-3 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-sm font-bold inline-flex items-center gap-2 transition"
+                onClick={() => onNavigate('how_it_works')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs"
               >
                 <span>Learn More</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
-              <button
-                onClick={onOpenPharmacyLogin}
-                className="px-6 py-3 rounded-full bg-white text-[#0E3A5D] hover:bg-slate-100 text-sm font-bold transition"
-              >
-                Pharmacy Login
-              </button>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3">
+              {[
+                { num: '1', label: 'Search\nMedicine', Icon: Pill },
+                { num: '2', label: 'Choose\nPharmacy', Icon: Store },
+                { num: '3', label: 'Place\nOrder', Icon: ShoppingBag },
+              ].map(({ num, label, Icon }, idx) => (
+                <React.Fragment key={num}>
+                  <div className="flex flex-col items-center text-center gap-1.5">
+                    <span className="w-6 h-6 rounded-full bg-white border border-[#159B72]/40 text-[#087653] text-[11px] font-extrabold flex items-center justify-center">
+                      {num}
+                    </span>
+                    <div className="w-10 h-10 rounded-2xl bg-white text-[#159B72] flex items-center justify-center shadow-2xs">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <span className="text-[11px] font-bold text-[#172B35] whitespace-pre-line leading-tight">
+                      {label}
+                    </span>
+                  </div>
+                  {idx < 2 && <ArrowRight className="w-3.5 h-3.5 text-[#159B72] shrink-0 -mt-5" />}
+                </React.Fragment>
+              ))}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { icon: <Package className="w-5 h-5" />, label: 'Inventory Management', color: 'text-[#159B72]', bg: 'bg-[#159B72]/15' },
-              { icon: <TrendingUp className="w-5 h-5" />, label: 'Sales & POS Billing', color: 'text-[#12A89D]', bg: 'bg-[#12A89D]/15' },
-              { icon: <Users className="w-5 h-5" />, label: 'Staff Management', color: 'text-purple-400', bg: 'bg-purple-500/15' },
-              { icon: <Star className="w-5 h-5" />, label: 'Online Orders', color: 'text-amber-400', bg: 'bg-amber-500/15' },
-            ].map((f, i) => (
-              <div key={i} className="bg-white/10 border border-white/15 rounded-2xl p-4 flex items-center gap-3">
-                <div className={`w-9 h-9 rounded-xl ${f.bg} ${f.color} flex items-center justify-center shrink-0`}>
-                  {f.icon}
-                </div>
-                <span className="text-xs font-semibold text-slate-100">{f.label}</span>
+          {/* Card 2: For Pharmacy Owners (3.5 cols -> 4 cols) */}
+          <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-3xl overflow-hidden shadow-xs flex flex-col sm:flex-row items-stretch">
+            <div className="sm:w-40 h-36 sm:h-auto shrink-0 overflow-hidden bg-[#EBF9F3]">
+              <img
+                src="/assets/pharmacy-interior.jpg"
+                alt="Modern Pharmacy Dispensary"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="p-5 flex flex-col justify-center space-y-2.5">
+              <h3 className="text-base font-extrabold text-[#172B35]">For Pharmacy Owners</h3>
+              <p className="text-xs text-[#475569] leading-relaxed">
+                Manage your pharmacy with ease.
+              </p>
+              <div className="pt-1 flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => onNavigate('for_pharmacies')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs"
+                >
+                  <span>Join Now</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={onOpenPharmacyLogin}
+                  className="text-xs font-bold text-[#087653] hover:underline"
+                >
+                  Sign In
+                </button>
               </div>
-            ))}
+            </div>
+          </div>
+
+          {/* Card 3: Get the DispensaryCare App (3 cols) */}
+          <div className="lg:col-span-3 bg-[#EBF9F3] border border-[#D3EFE3] rounded-3xl p-5 flex items-center gap-4">
+            {/* Sleek Phone Mockup with Actual Logo */}
+            <div className="w-20 h-36 rounded-2xl bg-[#172B35] p-1.5 shadow-md shrink-0 flex flex-col">
+              <div className="w-7 h-1 bg-slate-600 rounded-full mx-auto mb-1" />
+              <div className="flex-1 bg-white rounded-xl flex flex-col items-center justify-center p-1.5 text-center">
+                <img
+                  src="/assets/logo.png"
+                  alt="DispensaryCare App"
+                  className="w-9 h-9 object-contain mb-1"
+                />
+                <span className="text-[8px] font-extrabold text-[#172B35] leading-none">
+                  Dispensary<span className="text-[#159B72]">Care</span>
+                </span>
+                <span className="mt-2 w-10 h-1.5 rounded-full bg-[#159B72]/30" />
+              </div>
+            </div>
+
+            <div className="space-y-2 min-w-0">
+              <h3 className="text-sm sm:text-base font-extrabold text-[#172B35] leading-snug">
+                Get the DispensaryCare App
+              </h3>
+              <p className="text-xs text-[#475569] leading-relaxed">
+                Search, shop and manage on the go.
+              </p>
+              <a
+                href={ANDROID_APK_DOWNLOAD_URL}
+                download="DispensaryCare.apk"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0E4433] hover:bg-[#082E22] text-white text-xs font-bold transition shadow-xs whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download APK</span>
+              </a>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
-  </section>
-);
+      </section>
 
-// ============================================================
-//  SECTION 6 — FOOTER (Original Content + Contact Us Link)
-// ============================================================
-const Footer: React.FC<{ onNavigate: (v: string) => void }> = ({ onNavigate }) => (
-  <footer className="bg-[#0E3A5D] text-white">
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
-        <div className="md:col-span-1">
-          <BrandLogo size="md" dark />
-          <p className="mt-4 text-xs text-slate-300 leading-relaxed">
-            Connecting patients with verified local pharmacies across Pakistan. Find medicine, compare prices, and order with confidence.
-          </p>
+      {/* ============================================================
+          SECTION 4 — BOTTOM TRUST STRIP + COMPACT FOOTER
+         ============================================================ */}
+      <section className="bg-white border-t border-slate-200/70 py-5 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4 divide-y md:divide-y-0 md:divide-x divide-slate-200/80 text-center">
+          {[
+            { Icon: ShieldCheck, label: 'Secure & Trusted' },
+            { Icon: Zap, label: 'Fast & Reliable' },
+            { Icon: Headphones, label: '24/7 Support' },
+            { Icon: Users, label: 'Better Healthcare for Everyone' },
+          ].map(({ Icon, label }) => (
+            <div key={label} className="flex items-center justify-center gap-2 pt-2 md:pt-0 px-2">
+              <Icon className="w-4 h-4 text-[#159B72] shrink-0" />
+              <span className="text-xs sm:text-sm font-bold text-[#172B35]">{label}</span>
+            </div>
+          ))}
         </div>
+      </section>
 
-        <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">For Patients</h4>
-          <ul className="space-y-2">
-            {[
-              { label: 'Find Medicine', view: 'medicines' },
-              { label: 'Find Pharmacy', view: 'pharmacies' },
-              { label: 'How It Works', view: 'how_it_works' },
-              { label: 'Create Account', view: 'register' },
-            ].map((l) => (
-              <li key={l.view}>
-                <button
-                  onClick={() => onNavigate(l.view)}
-                  className="text-sm text-slate-200 hover:text-[#12A89D] transition"
-                >
-                  {l.label}
-                </button>
-              </li>
-            ))}
-          </ul>
+      <footer className="bg-[#172B35] text-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <BrandLogo size="sm" dark />
+            <span className="text-xs text-slate-400 hidden sm:inline">
+              • Verified Pharmacies Across Pakistan
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-5 text-xs font-semibold text-slate-300">
+            <button onClick={() => onNavigate('medicines')} className="hover:text-[#159B72] transition">
+              Find Medicine
+            </button>
+            <button onClick={() => onNavigate('pharmacies')} className="hover:text-[#159B72] transition">
+              Find Pharmacy
+            </button>
+            <button onClick={() => onNavigate('how_it_works')} className="hover:text-[#159B72] transition">
+              How It Works
+            </button>
+            <button onClick={() => onNavigate('for_pharmacies')} className="hover:text-[#159B72] transition">
+              For Pharmacies
+            </button>
+            <button onClick={() => onNavigate('contact')} className="hover:text-[#159B72] transition">
+              Contact
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs text-slate-400">
+            <CheckCircle className="w-3.5 h-3.5 text-[#159B72]" />
+            <span>© {new Date().getFullYear()} DispensaryCare</span>
+          </div>
         </div>
-
-        <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">For Pharmacies</h4>
-          <ul className="space-y-2">
-            {[
-              { label: 'Register Your Pharmacy', view: 'for_pharmacies' },
-              { label: 'Pharmacy Features', view: 'for_pharmacies' },
-              { label: 'Pharmacy Login', view: 'pharmacy_login' },
-            ].map((l) => (
-              <li key={l.label}>
-                <button
-                  onClick={() => onNavigate(l.view)}
-                  className="text-sm text-slate-200 hover:text-[#12A89D] transition"
-                >
-                  {l.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">Contact</h4>
-          <ul className="space-y-2 text-sm text-slate-200">
-            <li>Mianwali, Punjab, Pakistan</li>
-            <li>
-              <a href="mailto:dispensarycare@gmail.com" className="hover:text-[#12A89D] transition">
-                dispensarycare@gmail.com
-              </a>
-            </li>
-            <li>
-              <button
-                onClick={() => onNavigate('contact')}
-                className="text-sm font-bold text-[#12A89D] hover:underline transition"
-              >
-                Contact Us Form →
-              </button>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <div className="border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <p className="text-xs text-slate-400">
-          © {new Date().getFullYear()} DispensaryCare. All rights reserved.
-        </p>
-        <div className="flex items-center gap-1 text-xs text-slate-400">
-          <CheckCircle className="w-3.5 h-3.5 text-[#159B72]" />
-          Licensed pharmacies only
-        </div>
-      </div>
-    </div>
-  </footer>
-);
-
-export const PublicHome: React.FC<PublicHomeProps> = ({
-  onOpenCustomerLogin,
-  onOpenPharmacyLogin,
-  onNavigate,
-  onSearchMedicine,
-}) => {
-  return (
-    <div className="bg-[#F4F8FB]">
-      <HeroSection onNavigate={onNavigate} onSearchMedicine={onSearchMedicine} onOpenCustomerLogin={onOpenCustomerLogin} />
-      <StatsBar />
-      <CategoriesStrip onNavigate={onNavigate} />
-      <HowItWorksMini onNavigate={onNavigate} />
-      <TrustSection />
-      <PharmacyOwnerCTA onOpenPharmacyLogin={onOpenPharmacyLogin} onNavigate={onNavigate} />
-      <Footer onNavigate={onNavigate} />
+      </footer>
     </div>
   );
 };

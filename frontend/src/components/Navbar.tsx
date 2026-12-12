@@ -6,7 +6,8 @@ import {
   LayoutDashboard,
   Menu, 
   X, 
-  ShoppingBag
+  ShoppingCart,
+  ChevronDown
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -64,6 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { user, role, isAuthenticated, logout } = useAuth();
   const { totalItems } = useCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [howDropdownOpen, setHowDropdownOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
   // Add shadow on scroll
@@ -73,22 +75,15 @@ export const Navbar: React.FC<NavbarProps> = ({
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const navItems = [
-    { id: 'home', label: 'Home' },
-    { id: 'medicines', label: 'Medicines & Pharmacies' },
-    { id: 'how_it_works', label: 'How It Works' },
-    { id: 'for_pharmacies', label: 'For Pharmacies' },
-    { id: 'contact', label: 'Contact' },
-  ];
-
   const handleNavClick = (id: string) => {
     onNavigate(id);
+    setHowDropdownOpen(false);
     setMobileMenuOpen(false);
   };
 
   const isActive = (id: string) => {
-    if (id === 'medicines') {
-      return currentView === 'medicines' || currentView === 'marketplace' || currentView === 'pharmacies';
+    if (id === 'how_it_works') {
+      return currentView === 'how_it_works' || currentView === 'for_pharmacies';
     }
     return currentView === id;
   };
@@ -105,42 +100,88 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* LEFT: Brand Logo */}
           <BrandLogo onClick={() => handleNavClick('home')} size="md" />
 
-          {/* CENTER: Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-0.5">
-            {navItems.map((item) => (
+          {/* CENTER: Navigation Links (Home, How It Works dropdown, Contact) */}
+          <nav className="hidden lg:flex items-center gap-2">
+            <button
+              onClick={() => handleNavClick('home')}
+              className={`relative px-4 py-2 text-sm font-semibold transition-all duration-150 whitespace-nowrap ${
+                isActive('home') ? 'text-[#159B72] font-bold' : 'text-[#172B35] hover:text-[#159B72]'
+              }`}
+            >
+              Home
+              {isActive('home') && (
+                <span className="absolute bottom-0.5 left-4 right-4 h-0.5 bg-[#159B72] rounded-full" />
+              )}
+            </button>
+
+            <div
+              className="relative"
+              onMouseEnter={() => setHowDropdownOpen(true)}
+              onMouseLeave={() => setHowDropdownOpen(false)}
+            >
               <button
-                key={item.id}
-                onClick={() => handleNavClick(item.id)}
-                className={`relative px-3 py-2 rounded-xl text-[13px] font-semibold transition-all duration-150 whitespace-nowrap ${
-                  isActive(item.id)
-                    ? 'text-[#159B72] bg-[#159B72]/8 font-bold'
-                    : 'text-[#64748B] hover:text-[#172B35] hover:bg-slate-50'
+                type="button"
+                onClick={() => setHowDropdownOpen((o) => !o)}
+                className={`relative inline-flex items-center gap-1 px-4 py-2 text-sm font-semibold transition-all duration-150 whitespace-nowrap ${
+                  isActive('how_it_works') ? 'text-[#159B72] font-bold' : 'text-[#172B35] hover:text-[#159B72]'
                 }`}
               >
-                {item.label}
-                {isActive(item.id) && (
-                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-5 h-0.5 bg-[#159B72] rounded-full" />
+                <span>How It Works</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+                {isActive('how_it_works') && (
+                  <span className="absolute bottom-0.5 left-4 right-4 h-0.5 bg-[#159B72] rounded-full" />
                 )}
               </button>
-            ))}
+
+              {howDropdownOpen && (
+                <div className="absolute left-0 top-full pt-1 w-44 z-50">
+                  <div className="bg-white rounded-2xl border border-slate-200/80 shadow-lg py-1.5 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => handleNavClick('how_it_works')}
+                      className="w-full text-left px-4 py-2.5 text-sm font-semibold text-[#172B35] hover:bg-[#EBF9F3] hover:text-[#087653] transition"
+                    >
+                      For Customers
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNavClick('for_pharmacies')}
+                      className="w-full text-left px-4 py-2.5 text-sm font-semibold text-[#172B35] hover:bg-[#EBF9F3] hover:text-[#087653] transition"
+                    >
+                      For Pharmacies
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              onClick={() => handleNavClick('contact')}
+              className={`relative px-4 py-2 text-sm font-semibold transition-all duration-150 whitespace-nowrap ${
+                isActive('contact') ? 'text-[#159B72] font-bold' : 'text-[#172B35] hover:text-[#159B72]'
+              }`}
+            >
+              Contact
+              {isActive('contact') && (
+                <span className="absolute bottom-0.5 left-4 right-4 h-0.5 bg-[#159B72] rounded-full" />
+              )}
+            </button>
           </nav>
 
           {/* RIGHT: Cart + Auth */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             
             {/* Cart */}
             {onToggleCart && (
               <button
                 onClick={onToggleCart}
-                className="relative p-2.5 rounded-xl border border-slate-200 hover:border-[#159B72]/50 text-slate-500 hover:text-[#159B72] hover:bg-[#159B72]/5 transition-all duration-150"
+                className="relative p-2 text-[#172B35] hover:text-[#159B72] transition-all duration-150"
                 aria-label="Shopping Cart"
               >
-                <ShoppingBag className="w-4.5 h-4.5" />
-                {totalItems > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-[#159B72] text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-brand animate-scale-in">
-                    {totalItems}
-                  </span>
-                )}
+                <ShoppingCart className="w-5 h-5" />
+                <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">
+                  {totalItems}
+                </span>
               </button>
             )}
 
@@ -171,23 +212,23 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : (
               /* Logged-out state */
               <div className="flex items-center gap-2">
-                {/* Customer Sign In (includes Create Account option on login page) */}
+                {/* Customer Sign In */}
                 <button
                   onClick={onOpenCustomerLogin}
-                  className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-[#172B35] hover:text-[#159B72] border border-slate-200 hover:border-[#159B72]/40 hover:bg-[#159B72]/5 transition-all duration-150 whitespace-nowrap"
+                  className="hidden sm:flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#159B72] hover:bg-[#087653] text-white shadow-brand transition-all duration-150 whitespace-nowrap"
                 >
-                  <UserIcon className="w-3.5 h-3.5 text-[#159B72]" />
+                  <UserIcon className="w-3.5 h-3.5" />
                   <span>Customer Sign In</span>
                 </button>
 
-                {/* Pharmacy Portal — Owners & Employees */}
+                {/* Pharmacy Sign In — Owners & Employees */}
                 <button
                   onClick={onOpenPharmacyLogin}
-                  className="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-[#087653] to-[#159B72] hover:from-[#065e40] hover:to-[#087653] text-white shadow-brand transition-all duration-150 whitespace-nowrap"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-white hover:bg-slate-50 text-[#172B35] border border-slate-300 transition-all duration-150 whitespace-nowrap"
                   title="Sign in for Pharmacy Owners & Staff"
                 >
-                  <Building2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">Pharmacy Portal</span>
+                  <Building2 className="w-3.5 h-3.5 text-[#159B72] shrink-0" />
+                  <span className="hidden sm:inline">Pharmacy Sign In</span>
                   <span className="sm:hidden">Pharmacy</span>
                 </button>
               </div>
@@ -210,19 +251,38 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="lg:hidden border-t border-slate-100 bg-white animate-fade-in">
           {/* Nav links */}
           <div className="px-4 py-3 space-y-1">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => handleNavClick(item.id)}
-                className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
-                  isActive(item.id)
-                    ? 'bg-[#159B72]/10 text-[#087653] font-bold'
-                    : 'text-[#64748B] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+            <button
+              onClick={() => handleNavClick('home')}
+              className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                isActive('home') ? 'bg-[#159B72]/10 text-[#087653] font-bold' : 'text-[#64748B] hover:bg-slate-50 hover:text-[#172B35]'
+              }`}
+            >
+              Home
+            </button>
+            <button
+              onClick={() => handleNavClick('how_it_works')}
+              className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                currentView === 'how_it_works' ? 'bg-[#159B72]/10 text-[#087653] font-bold' : 'text-[#64748B] hover:bg-slate-50 hover:text-[#172B35]'
+              }`}
+            >
+              How It Works — For Customers
+            </button>
+            <button
+              onClick={() => handleNavClick('for_pharmacies')}
+              className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                currentView === 'for_pharmacies' ? 'bg-[#159B72]/10 text-[#087653] font-bold' : 'text-[#64748B] hover:bg-slate-50 hover:text-[#172B35]'
+              }`}
+            >
+              How It Works — For Pharmacies
+            </button>
+            <button
+              onClick={() => handleNavClick('contact')}
+              className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                isActive('contact') ? 'bg-[#159B72]/10 text-[#087653] font-bold' : 'text-[#64748B] hover:bg-slate-50 hover:text-[#172B35]'
+              }`}
+            >
+              Contact
+            </button>
           </div>
 
           {/* Mobile auth actions */}
