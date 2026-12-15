@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import {
-  Receipt, BarChart3, ShoppingBag, Package, Users, Settings as SettingsIcon,
-  LogOut, ArrowLeft, Search, Plus, Trash2, Printer, RotateCcw,
-  Download, Menu, X, ShieldCheck
+  Search, Plus, Trash2, Printer, RotateCcw,
+  Download, ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import apiClient from '../api/client';
@@ -10,12 +9,11 @@ import apiClient from '../api/client';
 type TabKey = 'billing' | 'overview' | 'orders' | 'inventory' | 'staff' | 'settings';
 type InventorySubTab = 'medicines' | 'batches' | 'purchases' | 'expiry' | 'low_stock' | 'suppliers';
 
-export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; currentSection?: string; onSelectSection?: (sec: any) => void }> = ({ onBackToWebsite }) => {
-  const { user, logout } = useAuth();
+export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; currentSection?: string; onSelectSection?: (sec: any) => void }> = ({ currentSection }) => {
+  const { user } = useAuth();
   const isOwner = user?.role === 'PHARMACY_OWNER';
 
-  const [activeTab, setActiveTab] = useState<TabKey>('billing');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const activeTab: TabKey = (['billing', 'overview', 'orders', 'inventory', 'staff', 'settings'].includes(currentSection || '') ? currentSection : 'billing') as TabKey;
 
   // Pharmacy & Settings state
   const [pharmacy, setPharmacy] = useState<any>(null);
@@ -391,17 +389,8 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
     window.open(`${base}/reports/export/?type=${type}`, '_blank');
   };
 
-  const navItems: { key: TabKey; label: string; icon: React.ReactNode }[] = [
-    { key: 'billing', label: 'Billing', icon: <Receipt className="w-4 h-4" /> },
-    { key: 'overview', label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
-    { key: 'orders', label: 'Orders', icon: <ShoppingBag className="w-4 h-4" /> },
-    { key: 'inventory', label: 'Inventory', icon: <Package className="w-4 h-4" /> },
-    { key: 'staff', label: 'Staff & Access', icon: <Users className="w-4 h-4" /> },
-    { key: 'settings', label: 'Settings', icon: <SettingsIcon className="w-4 h-4" /> },
-  ];
-
   return (
-    <div className="min-h-screen bg-[#F7FAF9] flex flex-col lg:flex-row text-[#172B35]">
+    <div className="text-[#172B35]">
       {/* Toast */}
       {toast && (
         <div className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white ${toast.type === 'error' ? 'bg-rose-600' : 'bg-[#159B72]'}`}>
@@ -409,60 +398,8 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
         </div>
       )}
 
-      {/* Mobile Header */}
-      <div className="lg:hidden flex items-center justify-between bg-white border-b border-slate-200 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <img src="/assets/logo.png" alt="DispensaryCare" className="w-8 h-8 object-contain" />
-          <span className="font-bold text-[#172B35]">{pharmacy?.name || 'DispensaryCare'}</span>
-        </div>
-        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg border border-slate-200">
-          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
-      </div>
-
-      {/* Sidebar */}
-      <aside className={`${mobileMenuOpen ? 'block' : 'hidden'} lg:flex lg:flex-col lg:w-64 bg-white border-r border-slate-200/80 p-4 justify-between shrink-0`}>
-        <div>
-          <div className="hidden lg:flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-slate-100">
-            <img src="/assets/logo.png" alt="DispensaryCare" className="w-9 h-9 object-contain" />
-            <div className="min-w-0">
-              <p className="font-bold text-sm truncate text-[#172B35]">{pharmacy?.name || 'DispensaryCare'}</p>
-              <p className="text-xs text-[#718096] truncate">{user?.email}</p>
-            </div>
-          </div>
-
-          <nav className="space-y-1">
-            {navItems.map((item) => (
-              <button
-                key={item.key}
-                onClick={() => { setActiveTab(item.key); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
-                  activeTab === item.key
-                    ? 'bg-[#159B72] text-white shadow-sm'
-                    : 'text-[#172B35] hover:bg-[#F0FDF8] hover:text-[#087653]'
-                }`}
-              >
-                {item.icon}
-                {item.label}
-              </button>
-            ))}
-          </nav>
-        </div>
-
-        <div className="pt-4 mt-4 border-t border-slate-100 space-y-1">
-          {onBackToWebsite && (
-            <button onClick={onBackToWebsite} className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#718096] hover:bg-slate-50 hover:text-[#172B35]">
-              <ArrowLeft className="w-4 h-4" /> Back to Website
-            </button>
-          )}
-          <button onClick={logout} className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50">
-            <LogOut className="w-4 h-4" /> Logout
-          </button>
-        </div>
-      </aside>
-
       {/* Main Content */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+      <div className="space-y-6">
         {/* Live Pharmacy Availability Toggle */}
         {pharmacy && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 px-4 py-3">
@@ -1024,7 +961,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
             </button>
           </form>
         )}
-      </main>
+      </div>
     </div>
   );
 };

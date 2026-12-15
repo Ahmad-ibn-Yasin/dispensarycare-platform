@@ -5,8 +5,7 @@ import {
   ShieldCheck, 
   Users, 
   LayoutDashboard, 
-  Pill, 
-  LogOut, 
+  LogOut,  
   Home, 
   Menu, 
   X,
@@ -66,6 +65,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
       if (user?.permissions?.can_manage_orders) return 'orders';
     }
     if (role === 'CUSTOMER') return 'home';
+    if (role === 'PHARMACY_OWNER') return 'billing';
     return 'overview';
   };
 
@@ -208,112 +208,28 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ onNavigateHome
             </>
           )}
 
-          {/* PHARMACY OWNER NAVIGATION */}
+          {/* PHARMACY OWNER NAVIGATION (6 PMS TABS) */}
           {isOwner && (
             <>
-              <button
-                onClick={() => handleMenuSelect('overview')}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
-                  activeMenu === 'overview' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                <LayoutDashboard className="w-4 h-4" />
-                <span>Pharmacy Overview</span>
-              </button>
-
-              <button
-                onClick={() => handleMenuSelect('pos')}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
-                  activeMenu === 'pos' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                <ShoppingCart className="w-4 h-4 text-[#159B72]" />
-                <span>Counter POS Terminal</span>
-              </button>
-
-              <button
-                onClick={() => handleMenuSelect('inventory')}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
-                  activeMenu === 'inventory' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                <Pill className="w-4 h-4 text-[#12A89D]" />
-                <span>Medicine Inventory</span>
-              </button>
-
-              <button
-                onClick={() => handleMenuSelect('batches')}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
-                  activeMenu === 'batches' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                <Package className="w-4 h-4" />
-                <span>FEFO Batches & Expiry</span>
-              </button>
-
-              <button
-                onClick={() => handleMenuSelect('online_orders')}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
-                  activeMenu === 'online_orders' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                <ShoppingBag className="w-4 h-4 text-emerald-600" />
-                <span>Marketplace Orders</span>
-              </button>
-
-              <button
-                onClick={() => handleMenuSelect('staff')}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
-                  activeMenu === 'staff' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                <Users className="w-4 h-4 text-purple-600" />
-                <span>Staff & RBAC Roles</span>
-              </button>
-
-              <button
-                onClick={() => handleMenuSelect('profile')}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
-                  activeMenu === 'profile' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                <Building2 className="w-4 h-4" />
-                <span>Store & License Profile</span>
-              </button>
-
-              <button
-                onClick={() => handleMenuSelect('reports')}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
-                  activeMenu === 'reports' ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
-                }`}
-              >
-                <FileText className="w-4 h-4 text-purple-600" />
-                <span>P&L Financial Reports</span>
-              </button>
-
-              <div className="pt-2 mt-2 border-t border-white/10 space-y-1">
-                <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Quick Sub-Views
-                </div>
-                {[
-                  { id: 'stock_in', label: 'Inward Restock' },
-                  { id: 'expiry', label: 'Expiry Alerts' },
-                  { id: 'low_stock', label: 'Low-Stock Alerts' },
-                  { id: 'sales_history', label: 'Sales History' },
-                  { id: 'suppliers', label: 'Suppliers' },
-                ].map((sub) => (
-                  <button
-                    key={sub.id}
-                    onClick={() => handleMenuSelect(sub.id)}
-                    className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl transition ${
-                      activeMenu === sub.id ? 'bg-[#159B72] text-white font-bold' : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <Package className="w-3.5 h-3.5 opacity-80" />
-                    <span>{sub.label}</span>
-                  </button>
-                ))}
-              </div>
+              {[
+                { id: 'billing', label: 'Billing', icon: <FileText className="w-4 h-4" /> },
+                { id: 'overview', label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
+                { id: 'orders', label: 'Marketplace Orders', icon: <ShoppingBag className="w-4 h-4" /> },
+                { id: 'inventory', label: 'Inventory', icon: <Package className="w-4 h-4" /> },
+                { id: 'staff', label: 'Staff & Access', icon: <Users className="w-4 h-4" /> },
+                { id: 'settings', label: 'Store Settings', icon: <ShieldCheck className="w-4 h-4" /> },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => handleMenuSelect(tab.id)}
+                  className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition ${
+                    activeMenu === tab.id ? 'bg-[#159B72] text-white font-bold' : 'text-[#718096] hover:bg-slate-50 hover:text-[#172B35]'
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              ))}
             </>
           )}
 
