@@ -94,23 +94,20 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
     <div className="min-h-screen bg-[#F7FAF9] page-enter">
 
       {/* Page Header */}
-      <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-10 pb-8 border-b border-slate-200/60">
+      <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-6 pb-6 border-b border-slate-200/60">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
-            <div className="badge-green mb-4">
+            <div className="badge-green mb-3">
               <Building2 className="w-3.5 h-3.5" />
               Verified Pharmacies Near You
             </div>
-            <h1 className="section-heading text-3xl sm:text-4xl mb-3">
+            <h1 className="section-heading text-3xl sm:text-4xl">
               Find a Pharmacy
             </h1>
-            <p className="text-[#718096] text-sm leading-relaxed">
-              Discover licensed pharmacies in your area. View their address, phone number, opening hours, and get directions instantly.
-            </p>
           </div>
 
           {/* Search form */}
-          <form onSubmit={handleSearch} className="mt-6">
+          <form onSubmit={handleSearch} className="mt-4">
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-soft p-3">
               <div className="flex flex-col sm:flex-row gap-2.5">
                 {/* Pharmacy name */}

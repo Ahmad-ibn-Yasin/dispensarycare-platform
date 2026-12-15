@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  Search, MapPin, ChevronDown, Pill, Check, X,
+  Search, MapPin, ChevronDown, Check, X,
   ArrowRight, Package, Building2, Phone,
   ShoppingCart, AlertCircle, Compass
 } from 'lucide-react';
@@ -254,20 +254,13 @@ export const FindMedicinePage: React.FC<FindMedicinePageProps> = ({
       <section className="bg-gradient-to-b from-[#F0FDF8] to-[#F7FAF9] pt-10 pb-8 border-b border-slate-200/60">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
-            <div className="badge-green mb-4">
-              <Pill className="w-3.5 h-3.5" />
-              Live Medicine Catalog
-            </div>
-            <h1 className="section-heading text-3xl sm:text-4xl mb-3">
+            <h1 className="section-heading text-3xl sm:text-4xl">
               Find Your Medicine
             </h1>
-            <p className="text-[#718096] text-sm leading-relaxed">
-              Search real-time stock from verified pharmacies near you. Compare prices, check availability, and add to cart — all in one place.
-            </p>
           </div>
 
           {/* Search form */}
-          <form onSubmit={handleSearch} className="mt-6">
+          <form onSubmit={handleSearch} className="mt-4">
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-soft p-3 flex flex-col sm:flex-row gap-2.5">
               {/* Medicine name with live suggestions */}
               <div className="relative flex-1">
