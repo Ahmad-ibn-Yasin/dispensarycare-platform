@@ -1,1768 +1,952 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Plus, 
-  Minus,
-  Trash2, 
-  Clock, 
-  ShoppingCart, 
-  Users, 
-  CheckCircle2, 
-  Printer, 
-  ArrowUpRight, 
-  ChevronRight,
-  RefreshCw,
-  Barcode,
-  Phone,
-  PhoneCall,
-  ChevronDown,
-  X
+import React, { useEffect, useState, useMemo } from 'react';
+import {
+  Receipt, BarChart3, ShoppingBag, Package, Users, Settings as SettingsIcon,
+  LogOut, ArrowLeft, Search, Plus, Trash2, Printer, RotateCcw,
+  Download, Menu, X, ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import apiClient from '../api/client';
-import { MyPharmacyProfile } from './MyPharmacyProfile';
-import { EmployeeManagement } from './EmployeeManagement';
 
-interface PharmacyOwnerPortalProps {
-  currentSection?: string;
-  onSelectSection?: (section: string) => void;
-}
+type TabKey = 'billing' | 'overview' | 'orders' | 'inventory' | 'staff' | 'settings';
+type InventorySubTab = 'medicines' | 'batches' | 'purchases' | 'expiry' | 'low_stock' | 'suppliers';
 
-export const PharmacyOwnerPortal: React.FC<PharmacyOwnerPortalProps> = ({ 
-  currentSection = 'overview',
-  onSelectSection 
-}) => {
-  const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<string>(currentSection);
+export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; currentSection?: string; onSelectSection?: (sec: any) => void }> = ({ onBackToWebsite }) => {
+  const { user, logout } = useAuth();
+  const isOwner = user?.role === 'PHARMACY_OWNER';
 
-  // Live Backend Orders & Inventory Batches State
-  const [liveOrders, setLiveOrders] = useState<any[]>([]);
-  const [liveBatches, setLiveBatches] = useState<any[]>([]);
-  const [ordersLoading, setOrdersLoading] = useState<boolean>(false);
-  const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>('billing');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const fetchLivePharmacyData = async () => {
+  // Pharmacy & Settings state
+  const [pharmacy, setPharmacy] = useState<any>(null);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+
+  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
+    setToast({ type, msg });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  // POS Billing state
+  const [medicines, setMedicines] = useState<any[]>([]);
+  const [posSearch, setPosSearch] = useState('');
+  const [cart, setCart] = useState<any[]>([]);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'JAZZCASH' | 'EASYPAISA' | 'BANK_TRANSFER'>('CASH');
+  const [paymentRef, setPaymentRef] = useState('');
+  const [billDiscount, setBillDiscount] = useState<string>('0');
+  const [bills, setBills] = useState<any[]>([]);
+  const [billSearch, setBillSearch] = useState('');
+  const [returns, setReturns] = useState<any[]>([]);
+  const [selectedBillForReturn, setSelectedBillForReturn] = useState<any | null>(null);
+  const [returnReason, setReturnReason] = useState('');
+  const [returnCondition, setReturnCondition] = useState<'GOOD' | 'OPENED' | 'DAMAGED' | 'EXPIRED'>('GOOD');
+  const [returnQtys, setReturnQtys] = useState<Record<number, number>>({});
+  const [previewBill, setPreviewBill] = useState<any | null>(null);
+
+  // Overview state
+  const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'year' | 'custom'>('month');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+  const [overview, setOverview] = useState<any>(null);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [newExpense, setNewExpense] = useState({ title: '', category: 'OTHER', amount: '', expense_date: new Date().toISOString().slice(0, 10) });
+
+  // Orders state
+  const [orders, setOrders] = useState<any[]>([]);
+
+  // Inventory state
+  const [invSubTab, setInvSubTab] = useState<InventorySubTab>('medicines');
+  const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [purchases, setPurchases] = useState<any[]>([]);
+  const [showAddMed, setShowAddMed] = useState(false);
+  const [newMed, setNewMed] = useState({
+    name: '', generic_name: '', brand: '', barcode: '', form: 'TABLET',
+    strength_value: '', strength_unit: 'mg', stock_unit: 'Tablet',
+    sale_unit_single: 'Tablet', sale_unit_pack: 'Strip', pack_size: 10,
+    price_single: '', price_pack: '', show_price_online: true, min_stock_alert: 10,
+  });
+  const [newSupplier, setNewSupplier] = useState({ name: '', phone: '', email: '', address: '', license_number: '' });
+  const [newPurchase, setNewPurchase] = useState({
+    supplier_id: '', invoice_number: '', purchase_date: new Date().toISOString().slice(0, 10),
+    medicine_id: '', batch_number: '', expiry_date: '', quantity: '', purchase_price: '', selling_price: '',
+  });
+
+  // Staff & Access state
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
+  const [newEmp, setNewEmp] = useState({ first_name: '', last_name: '', email: '', password: '', role_id: '' });
+  const [newRole, setNewRole] = useState({
+    name: '', can_process_sales: true, can_apply_discounts: false, can_process_returns: false,
+    can_approve_restock: false, can_manage_inventory: true, can_manage_orders: true,
+    can_view_reports: false, can_export_reports: false, can_manage_suppliers: false,
+    can_manage_purchases: false, can_manage_employees: false, can_manage_settings: false,
+  });
+
+  const loadPharmacy = async () => {
     try {
-      setOrdersLoading(true);
-      const [ordersRes, batchesRes] = await Promise.allSettled([
-        apiClient.get('/orders/pharmacy-orders/'),
-        apiClient.get('/inventory/batches/')
+      const res = await apiClient.get('/pharmacies/my-pharmacy/');
+      setPharmacy(res.data);
+    } catch { /* ignore */ }
+  };
+
+  const loadMedicines = async () => {
+    try {
+      const res = await apiClient.get('/inventory/medicines/');
+      setMedicines(Array.isArray(res.data) ? res.data : res.data?.results || []);
+    } catch { /* ignore */ }
+  };
+
+  const loadBillsAndReturns = async () => {
+    try {
+      const [bRes, rRes] = await Promise.all([
+        apiClient.get('/sales/bills/', { params: billSearch ? { search: billSearch } : {} }),
+        apiClient.get('/sales/returns/'),
       ]);
-      if (ordersRes.status === 'fulfilled') {
-        const ords = ordersRes.value.data.results || ordersRes.value.data;
-        if (Array.isArray(ords)) setLiveOrders(ords);
+      setBills(bRes.data || []);
+      setReturns(rRes.data || []);
+    } catch { /* ignore */ }
+  };
+
+  const loadOverview = async () => {
+    try {
+      const params: any = { period };
+      if (period === 'custom' && customStart && customEnd) {
+        params.start_date = customStart;
+        params.end_date = customEnd;
       }
-      if (batchesRes.status === 'fulfilled') {
-        const bts = batchesRes.value.data.results || batchesRes.value.data;
-        if (Array.isArray(bts)) setLiveBatches(bts);
-      }
-    } catch (err) {
-      console.warn('Failed to load pharmacy orders/batches:', err);
-    } finally {
-      setOrdersLoading(false);
-    }
+      const [ovRes, exRes] = await Promise.all([
+        apiClient.get('/reports/overview/', { params }),
+        apiClient.get('/expenses/'),
+      ]);
+      setOverview(ovRes.data);
+      setExpenses(exRes.data || []);
+    } catch { /* ignore */ }
+  };
+
+  const loadOrders = async () => {
+    try {
+      const res = await apiClient.get('/orders/pharmacy/');
+      setOrders(Array.isArray(res.data) ? res.data : res.data?.results || []);
+    } catch { /* ignore */ }
+  };
+
+  const loadSuppliersPurchases = async () => {
+    try {
+      const [sRes, pRes] = await Promise.all([
+        apiClient.get('/suppliers-purchases/suppliers/'),
+        apiClient.get('/suppliers-purchases/purchases/'),
+      ]);
+      setSuppliers(sRes.data || []);
+      setPurchases(pRes.data || []);
+    } catch { /* ignore */ }
+  };
+
+  const loadStaffAndRoles = async () => {
+    try {
+      const [eRes, rRes] = await Promise.all([
+        apiClient.get('/pharmacies/employees/'),
+        apiClient.get('/pharmacies/roles/'),
+      ]);
+      setEmployees(Array.isArray(eRes.data) ? eRes.data : eRes.data?.results || []);
+      setRoles(Array.isArray(rRes.data) ? rRes.data : rRes.data?.results || []);
+    } catch { /* ignore */ }
   };
 
   useEffect(() => {
-    fetchLivePharmacyData();
-  }, [activeTab]);
+    loadPharmacy();
+    loadMedicines();
+    loadBillsAndReturns();
+  }, []);
 
-  // Phone Confirmation Call Terminal State
-  const [callingOrderId, setCallingOrderId] = useState<number | null>(null);
-  const [callOutcome, setCallOutcome] = useState<string>('CONFIRMED');
-  const [callNotes, setCallNotes] = useState<string>('');
-  const [expandedHistoryOrderId, setExpandedHistoryOrderId] = useState<number | null>(null);
+  useEffect(() => {
+    if (activeTab === 'overview') loadOverview();
+    if (activeTab === 'orders') loadOrders();
+    if (activeTab === 'inventory') { loadMedicines(); loadSuppliersPurchases(); }
+    if (activeTab === 'staff') loadStaffAndRoles();
+  }, [activeTab, period]);
 
-  const handleRecordCallOutcome = async (orderId: number) => {
-    setActionLoadingId(orderId);
-    try {
-      await apiClient.post(`/orders/${orderId}/record-call/`, {
-        call_outcome: callOutcome,
-        call_notes: callNotes.trim(),
-      });
-      setCallingOrderId(null);
-      setCallNotes('');
-      await fetchLivePharmacyData();
-    } catch (err: any) {
-      alert(err.response?.data?.detail || 'Failed to record call outcome.');
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  const handleOrderAction = async (orderId: number, action: string) => {
-    setActionLoadingId(orderId);
-    try {
-      await apiClient.post(`/orders/${orderId}/action/`, { action });
-      await fetchLivePharmacyData();
-    } catch (err: any) {
-      alert(err.response?.data?.detail || `Failed to execute ${action}`);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  // Sync if prop changes
-  React.useEffect(() => {
-    if (currentSection) setActiveTab(currentSection);
-  }, [currentSection]);
-
-  const selectTab = (tab: string) => {
-    setActiveTab(tab);
-    if (onSelectSection) onSelectSection(tab);
-  };
-
-  const isVerified = user?.pharmacy?.is_verified;
-
-  // POS State
-  const [posSearch, setPosSearch] = useState('');
-  const [posCategoryFilter, setPosCategoryFilter] = useState('ALL');
-  const [discountType, setDiscountType] = useState<'percent' | 'fixed'>('percent');
-  const [discountPercent, setDiscountPercent] = useState<number>(5);
-  const [discountFixed, setDiscountFixed] = useState<number>(0);
-  const [cashTendered, setCashTendered] = useState<number>(350);
-  const [posReceiptModal, setPosReceiptModal] = useState<boolean>(false);
-  const [lastCompletedSale, setLastCompletedSale] = useState<any>(null);
-
-  const [posCart, setPosCart] = useState<{ id: number; name: string; batch: string; price: number; qty: number }[]>([
-    { id: 1, name: 'Panadol Extra 500mg', batch: 'PND-2026A', price: 35, qty: 2 },
-    { id: 2, name: 'Risek 20mg Capsule', batch: 'RSK-20-410', price: 240, qty: 1 }
-  ]);
-
-  // Stock In Modal State
-  const [stockInModal, setStockInModal] = useState(false);
-  const [newBatchName, setNewBatchName] = useState('');
-  const [newBatchNum, setNewBatchNum] = useState('');
-  const [newBatchQty, setNewBatchQty] = useState(100);
-  const [newBatchExp, setNewBatchExp] = useState('2027-12-31');
-  const [newBatchCost, setNewBatchCost] = useState(25);
-  const [newBatchPrice, setNewBatchPrice] = useState(35);
-
-  // Sample Inventory data with 4-state concurrency & FEFO
-  const [inventory, setInventory] = useState([
-    { id: 1, name: 'Panadol Extra', batch: 'PND-2026A', category: 'Analgesic', total: 140, available: 130, reserved: 10, sold: 450, cost: 26.0, price: 35.0, expiry: '2027-08-31', daysLeft: 660, status: 'HEALTHY' },
-    { id: 2, name: 'Augmentin 625mg', batch: 'AUG-625-88', category: 'Antibiotic', total: 85, available: 80, reserved: 5, sold: 120, cost: 310.0, price: 380.0, expiry: '2026-12-15', daysLeft: 41, status: 'NEAR_EXPIRY' },
-    { id: 3, name: 'Risek 20mg Capsule', batch: 'RSK-20-410', category: 'Gastro', total: 60, available: 58, reserved: 2, sold: 310, cost: 185.0, price: 240.0, expiry: '2027-11-30', daysLeft: 755, status: 'HEALTHY' },
-    { id: 4, name: 'Arinac Forte', batch: 'ARN-990-2', category: 'Cold & Sinus', total: 12, available: 12, reserved: 0, sold: 85, cost: 85.0, price: 110.0, expiry: '2027-04-30', daysLeft: 540, status: 'LOW_STOCK' },
-    { id: 5, name: 'Disprin 300mg', batch: 'DSP-099', category: 'Analgesic', total: 200, available: 200, reserved: 0, sold: 900, cost: 8.0, price: 12.0, expiry: '2026-11-20', daysLeft: 16, status: 'CRITICAL_EXPIRY' }
-  ]);
-
-  // Dynamically map live inventory batches from the database
-  const displayInventory = liveBatches.length > 0 ? liveBatches.map(b => ({
-    id: b.id,
-    name: b.medicine_name,
-    batch: b.batch_number,
-    category: b.generic_name || 'General',
-    total: b.total_stock,
-    available: b.available_stock,
-    reserved: b.reserved_stock,
-    sold: b.sold_stock,
-    cost: parseFloat(b.purchase_price) || 0,
-    price: parseFloat(b.selling_price) || 0,
-    expiry: b.expiry_date,
-    daysLeft: Math.max(0, Math.round((new Date(b.expiry_date).getTime() - Date.now()) / (1000 * 3600 * 24))),
-    status: b.available_stock <= 15 ? 'LOW_STOCK' : 'HEALTHY'
-  })) : inventory;
-
-  const totalStockUnits = displayInventory.reduce((acc, it) => acc + it.total, 0);
-  const availableStockUnits = displayInventory.reduce((acc, it) => acc + it.available, 0);
-  const reservedStockUnits = displayInventory.reduce((acc, it) => acc + it.reserved, 0);
-  const soldStockUnits = displayInventory.reduce((acc, it) => acc + it.sold, 0);
-
-  // POS calculations
-  const posSubtotal = posCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
-  const discountAmount = discountType === 'percent'
-    ? Math.round((posSubtotal * discountPercent) / 100)
-    : Math.min(posSubtotal, discountFixed);
-  const posTotal = Math.max(0, posSubtotal - discountAmount);
-  const changeDue = Math.max(0, cashTendered - posTotal);
-
-  const addPosItem = (item: any) => {
-    setPosCart(prev => {
-      const exists = prev.find(p => p.id === item.id);
-      if (exists) {
-        return prev.map(p => p.id === item.id ? { ...p, qty: p.qty + 1 } : p);
-      }
-      return [...prev, { id: item.id, name: item.name, batch: item.batch, price: item.price, qty: 1 }];
-    });
-  };
-
-  const updatePosQty = (id: number, delta: number) => {
-    setPosCart(prev => prev.map(item => {
-      if (item.id === id) {
-        const newQty = item.qty + delta;
-        return newQty > 0 ? { ...item, qty: newQty } : null;
-      }
-      return item;
-    }).filter(Boolean) as typeof posCart);
-  };
-
-  const removePosItem = (id: number) => {
-    setPosCart(prev => prev.filter(p => p.id !== id));
-  };
-
-  const clearPosCart = () => {
-    setPosCart([]);
-    setCashTendered(0);
-  };
-
-  const handleBarcodeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!posSearch.trim()) return;
+  const filteredPosMeds = useMemo(() => {
     const q = posSearch.trim().toLowerCase();
-    const match = displayInventory.find(i => 
-      i.name.toLowerCase().includes(q) || 
-      i.batch.toLowerCase().includes(q)
-    );
-    if (match) {
-      addPosItem(match);
-      setPosSearch('');
+    if (!q) return medicines.slice(0, 12);
+    return medicines.filter((m) =>
+      (m.name || '').toLowerCase().includes(q) ||
+      (m.generic_name || '').toLowerCase().includes(q) ||
+      (m.brand || '').toLowerCase().includes(q) ||
+      (m.barcode || '').toLowerCase().includes(q)
+    ).slice(0, 20);
+  }, [medicines, posSearch]);
+
+  const addToCart = (med: any, unitType: 'single' | 'pack' = 'single') => {
+    const firstBatch = (med.batches || []).find((b: any) => b.is_active && b.available_stock > 0);
+    const defaultPrice = unitType === 'pack'
+      ? Number(med.price_pack ?? (Number(med.price_single ?? firstBatch?.selling_price ?? 0) * (med.pack_size || 1)))
+      : Number(med.price_single ?? firstBatch?.selling_price ?? 0);
+
+    setCart((prev) => {
+      const existing = prev.find((c) => c.medicine_id === med.id && c.unit_type === unitType);
+      if (existing) {
+        return prev.map((c) => c.medicine_id === med.id && c.unit_type === unitType ? { ...c, quantity: c.quantity + 1 } : c);
+      }
+      return [...prev, {
+        medicine_id: med.id,
+        name: med.name,
+        unit_type: unitType,
+        unit_label: unitType === 'pack' ? (med.sale_unit_pack || 'Pack') : (med.sale_unit_single || 'Unit'),
+        quantity: 1,
+        unit_price: defaultPrice,
+        discount_amount: 0,
+        available_stock: med.total_available_stock ?? firstBatch?.available_stock ?? 0,
+      }];
+    });
+  };
+
+  const cartSubtotal = cart.reduce((s, i) => s + Math.max(0, i.unit_price * i.quantity - (i.discount_amount || 0)), 0);
+  const cartTotal = Math.max(0, cartSubtotal - Number(billDiscount || 0));
+
+  const finalizeBill = async () => {
+    if (cart.length === 0) return showToast('Add at least one medicine to the bill.', 'error');
+    if (paymentMethod !== 'CASH' && !paymentRef.trim()) {
+      return showToast(`Transaction reference is required for ${paymentMethod}.`, 'error');
+    }
+    try {
+      const res = await apiClient.post('/sales/bills/', {
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        payment_method: paymentMethod,
+        payment_reference: paymentRef,
+        discount_amount: Number(billDiscount || 0),
+        items: cart.map((c) => ({
+          medicine_id: c.medicine_id,
+          unit_type: c.unit_type,
+          quantity: c.quantity,
+          unit_price: c.unit_price,
+          discount_amount: c.discount_amount || 0,
+        })),
+      });
+      setPreviewBill(res.data);
+      setCart([]);
+      setCustomerName('');
+      setCustomerPhone('');
+      setPaymentRef('');
+      setBillDiscount('0');
+      showToast(`Bill ${res.data.bill_number} finalized!`);
+      loadBillsAndReturns();
+      loadMedicines();
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Failed to finalize bill.', 'error');
     }
   };
 
-  const handleCompletePosSale = () => {
-    if (posCart.length === 0) return;
-    setLastCompletedSale({
-      invoiceNumber: `INV-${Date.now().toString().slice(-5)}`,
-      date: new Date().toLocaleString(),
-      items: [...posCart],
-      subtotal: posSubtotal,
-      discount: discountAmount,
-      discountPercent: discountType === 'percent' ? discountPercent : null,
-      total: posTotal,
-      tendered: cashTendered,
-      change: changeDue,
-      cashier: user?.username || 'Cashier'
-    });
-    setPosReceiptModal(true);
+  const submitReturn = async () => {
+    if (!selectedBillForReturn || !returnReason.trim()) {
+      return showToast('Select a bill and enter a return reason.', 'error');
+    }
+    const items = Object.entries(returnQtys)
+      .filter(([, q]) => Number(q) > 0)
+      .map(([bill_item_id, quantity]) => ({ bill_item_id: Number(bill_item_id), quantity: Number(quantity) }));
+    if (items.length === 0) return showToast('Select at least one item quantity to return.', 'error');
+    try {
+      const res = await apiClient.post('/sales/returns/', {
+        original_bill_id: selectedBillForReturn.id,
+        reason: returnReason,
+        condition: returnCondition,
+        items,
+      });
+      showToast(`Return ${res.data.return_number} recorded.`);
+      setSelectedBillForReturn(null);
+      setReturnReason('');
+      setReturnQtys({});
+      loadBillsAndReturns();
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Failed to record return.', 'error');
+    }
   };
 
-  const handleStockInSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const newItem = {
-      id: Date.now(),
-      name: newBatchName || 'New Medicine',
-      batch: newBatchNum || `LOT-${Date.now().toString().slice(-4)}`,
-      category: 'General',
-      total: Number(newBatchQty),
-      available: Number(newBatchQty),
-      reserved: 0,
-      sold: 0,
-      cost: Number(newBatchCost),
-      price: Number(newBatchPrice),
-      expiry: newBatchExp,
-      daysLeft: 400,
-      status: 'HEALTHY'
-    };
-    setInventory([newItem, ...inventory]);
-    setStockInModal(false);
-    setNewBatchName('');
+  const inspectReturn = async (returnId: number, decision: 'APPROVED_RESTOCK' | 'QUARANTINED' | 'DISPOSED') => {
+    try {
+      await apiClient.post(`/sales/returns/${returnId}/inspect/`, { inspection_status: decision });
+      showToast(`Return marked as ${decision.replace('_', ' ')}.`);
+      loadBillsAndReturns();
+      loadMedicines();
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Inspection failed.', 'error');
+    }
   };
+
+  const updateOrderStatus = async (orderId: number, newStatus: string) => {
+    try {
+      await apiClient.patch(`/orders/pharmacy/${orderId}/status/`, { status: newStatus });
+      showToast(`Order updated to ${newStatus}.`);
+      loadOrders();
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Failed to update order.', 'error');
+    }
+  };
+
+  const createMedicine = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient.post('/inventory/medicines/', {
+        ...newMed,
+        strength: newMed.strength_value ? `${newMed.strength_value}${newMed.strength_unit}` : '',
+        strength_value: newMed.strength_value || null,
+        price_single: newMed.price_single || null,
+        price_pack: newMed.price_pack || null,
+      });
+      showToast('Medicine added.');
+      setShowAddMed(false);
+      loadMedicines();
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Failed to add medicine.', 'error');
+    }
+  };
+
+  const toggleOnlinePrice = async (med: any) => {
+    try {
+      await apiClient.patch(`/inventory/medicines/${med.id}/`, { show_price_online: !med.show_price_online });
+      loadMedicines();
+    } catch { showToast('Could not update price visibility.', 'error'); }
+  };
+
+  const createSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient.post('/suppliers-purchases/suppliers/', newSupplier);
+      setNewSupplier({ name: '', phone: '', email: '', address: '', license_number: '' });
+      showToast('Supplier added.');
+      loadSuppliersPurchases();
+    } catch (err: any) { showToast(err?.response?.data?.detail || 'Failed to add supplier.', 'error'); }
+  };
+
+  const createPurchase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient.post('/suppliers-purchases/purchases/', {
+        supplier_id: newPurchase.supplier_id || null,
+        invoice_number: newPurchase.invoice_number,
+        purchase_date: newPurchase.purchase_date,
+        items: [{
+          medicine_id: Number(newPurchase.medicine_id),
+          batch_number: newPurchase.batch_number,
+          expiry_date: newPurchase.expiry_date,
+          quantity: Number(newPurchase.quantity),
+          purchase_price: Number(newPurchase.purchase_price),
+          selling_price: Number(newPurchase.selling_price),
+        }],
+      });
+      showToast('Purchase recorded & stock updated.');
+      loadSuppliersPurchases();
+      loadMedicines();
+    } catch (err: any) { showToast(err?.response?.data?.detail || 'Failed to record purchase.', 'error'); }
+  };
+
+  const createExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient.post('/expenses/', newExpense);
+      setNewExpense({ title: '', category: 'OTHER', amount: '', expense_date: new Date().toISOString().slice(0, 10) });
+      showToast('Expense recorded.');
+      loadOverview();
+    } catch (err: any) { showToast(err?.response?.data?.detail || 'Failed to add expense.', 'error'); }
+  };
+
+  const createEmployee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient.post('/pharmacies/employees/', newEmp);
+      setNewEmp({ first_name: '', last_name: '', email: '', password: '', role_id: '' });
+      showToast('Employee account created.');
+      loadStaffAndRoles();
+    } catch (err: any) { showToast(err?.response?.data?.detail || 'Failed to create employee.', 'error'); }
+  };
+
+  const createRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiClient.post('/pharmacies/roles/', newRole);
+      showToast('Custom role created.');
+      loadStaffAndRoles();
+    } catch (err: any) { showToast(err?.response?.data?.detail || 'Failed to create role.', 'error'); }
+  };
+
+  const saveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pharmacy) return;
+    setSettingsSaving(true);
+    try {
+      const res = await apiClient.patch('/pharmacies/my-pharmacy/', pharmacy);
+      setPharmacy(res.data);
+      showToast('Store settings saved.');
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Failed to save settings.', 'error');
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
+  const downloadCsv = (type: string) => {
+    const base = (apiClient.defaults.baseURL || '/api').replace(/\/$/, '');
+    window.open(`${base}/reports/export/?type=${type}`, '_blank');
+  };
+
+  const navItems: { key: TabKey; label: string; icon: React.ReactNode }[] = [
+    { key: 'billing', label: 'Billing', icon: <Receipt className="w-4 h-4" /> },
+    { key: 'overview', label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
+    { key: 'orders', label: 'Orders', icon: <ShoppingBag className="w-4 h-4" /> },
+    { key: 'inventory', label: 'Inventory', icon: <Package className="w-4 h-4" /> },
+    { key: 'staff', label: 'Staff & Access', icon: <Users className="w-4 h-4" /> },
+    { key: 'settings', label: 'Settings', icon: <SettingsIcon className="w-4 h-4" /> },
+  ];
 
   return (
-    <div className="space-y-6">
-      
-      {/* Verification Status Alert Banner */}
-      <div className={`p-4 rounded-2xl border flex items-center justify-between ${
-        isVerified 
-          ? 'bg-emerald-50 border-emerald-200 text-[#087653]' 
-          : 'bg-amber-50 border-amber-200 text-amber-900'
-      }`}>
-        <div className="flex items-center space-x-3">
-          <div className={`p-2 rounded-xl ${isVerified ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-            {isVerified ? <CheckCircle2 className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
-          </div>
-          <div>
-            <h4 className="font-bold text-sm">
-              {isVerified ? 'Verified & Active Pharmacy Store' : 'Pharmacy Application Under Review'}
-            </h4>
-            <p className="text-xs opacity-90">
-              {isVerified 
-                ? `License ${user?.pharmacy?.license_number || 'REG-PHARM-2026'} approved by Super Admin. Public discovery enabled.`
-                : 'Your drug license documents are undergoing compliance review. Some marketplace features are quarantined.'}
-            </p>
-          </div>
+    <div className="min-h-screen bg-[#F7FAF9] flex flex-col lg:flex-row text-[#172B35]">
+      {/* Toast */}
+      {toast && (
+        <div className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white ${toast.type === 'error' ? 'bg-rose-600' : 'bg-[#159B72]'}`}>
+          {toast.msg}
         </div>
+      )}
 
-        <button
-          onClick={() => selectTab('profile')}
-          className="text-xs font-semibold px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 shadow-xs hover:bg-slate-50 transition"
-        >
-          View License Details
+      {/* Mobile Header */}
+      <div className="lg:hidden flex items-center justify-between bg-white border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <img src="/assets/logo.png" alt="DispensaryCare" className="w-8 h-8 object-contain" />
+          <span className="font-bold text-[#172B35]">{pharmacy?.name || 'DispensaryCare'}</span>
+        </div>
+        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg border border-slate-200">
+          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </div>
 
-      {/* Compact Pharmacy Context Header (Navigation moved to Left Sidebar) */}
-      <div className="bg-white rounded-2xl border border-[#DCE7F0] shadow-xs p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* Sidebar */}
+      <aside className={`${mobileMenuOpen ? 'block' : 'hidden'} lg:flex lg:flex-col lg:w-64 bg-white border-r border-slate-200/80 p-4 justify-between shrink-0`}>
         <div>
-          <h2 className="text-base sm:text-lg font-extrabold text-[#0E3A5D] tracking-tight">Pharmacy Operations Console</h2>
-          <p className="text-xs text-[#64748B]">Unified ERP suite for dispensary inventory, counter billing, and marketplace orders.</p>
-        </div>
-        <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#E8F7F2] text-[#087653] self-start sm:self-auto border border-[#159B72]/20">
-          {user?.pharmacy?.name || 'Shaheen Chemist'}
-        </span>
-      </div>
-
-      {/* SECTION 1: OVERVIEW (Reference 2 KPI Strip & Analytics) */}
-      {activeTab === 'overview' && (() => {
-        const totalProducts = liveBatches.length;
-        const liveAvailUnits = liveBatches.reduce((sum, b) => sum + Number(b.available_stock || 0), 0);
-        const liveSoldUnits = liveBatches.reduce((sum, b) => sum + Number(b.sold_stock || 0), 0);
-        const outOfStockCount = liveBatches.filter((b) => Number(b.available_stock || 0) <= 0).length;
-        const totalUnitsAll = Math.max(liveAvailUnits + liveSoldUnits, 1);
-        const soldPct = Math.round((liveSoldUnits / totalUnitsAll) * 100);
-        const availPct = 100 - soldPct;
-
-        return (
-        <div className="space-y-6">
-          {/* Over View 4-Card Strip */}
-          <div className="bg-white rounded-3xl border border-[#DCE7F0] shadow-soft p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-[#0E3A5D]">Over View</h3>
-              <button
-                onClick={fetchLivePharmacyData}
-                className="text-xs font-bold text-[#159B72] hover:underline inline-flex items-center gap-1"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? 'animate-spin' : ''}`} />
-                <span>Refresh Live Data</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="rounded-2xl p-4 border border-[#DCE7F0] bg-[#F9FCFE] flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-[#E8F7F2] text-[#159B72] flex items-center justify-center font-extrabold text-base shrink-0">
-                  Rx
-                </div>
-                <div>
-                  <div className="text-2xl font-black text-[#0E3A5D]">{totalProducts}</div>
-                  <div className="text-xs font-semibold text-[#64748B]">Active Batches</div>
-                </div>
-              </div>
-
-              <div
-                onClick={() => selectTab('online_orders')}
-                className="cursor-pointer rounded-2xl p-4 border border-[#DCE7F0] bg-[#F9FCFE] hover:border-[#159B72] transition flex items-center gap-3.5"
-              >
-                <div className="w-11 h-11 rounded-xl bg-[#E6F1FA] text-[#0E3A5D] flex items-center justify-center shrink-0">
-                  <ShoppingCart className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-2xl font-black text-[#0E3A5D]">{liveOrders.length}</div>
-                  <div className="text-xs font-semibold text-[#64748B]">
-                    Orders ({liveOrders.filter(o => o.status === 'PENDING').length} Pending)
-                  </div>
-                </div>
-              </div>
-
-              <div
-                onClick={() => selectTab('inventory')}
-                className="cursor-pointer rounded-2xl p-4 border border-[#DCE7F0] bg-[#F9FCFE] hover:border-[#159B72] transition flex items-center gap-3.5"
-              >
-                <div className="w-11 h-11 rounded-xl bg-[#E8F7F2] text-[#087653] flex items-center justify-center shrink-0">
-                  <ArrowUpRight className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-2xl font-black text-[#0E3A5D]">{liveAvailUnits}</div>
-                  <div className="text-xs font-semibold text-[#64748B]">Total Available Units</div>
-                </div>
-              </div>
-
-              <div
-                onClick={() => selectTab('low_stock')}
-                className="cursor-pointer rounded-2xl p-4 border border-amber-200 bg-amber-50/60 hover:border-amber-400 transition flex items-center gap-3.5"
-              >
-                <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                  <Clock className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-2xl font-black text-amber-900">{outOfStockCount}</div>
-                  <div className="text-xs font-semibold text-amber-800">Out of Stock Batches</div>
-                </div>
-              </div>
+          <div className="hidden lg:flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-slate-100">
+            <img src="/assets/logo.png" alt="DispensaryCare" className="w-9 h-9 object-contain" />
+            <div className="min-w-0">
+              <p className="font-bold text-sm truncate text-[#172B35]">{pharmacy?.name || 'DispensaryCare'}</p>
+              <p className="text-xs text-[#718096] truncate">{user?.email}</p>
             </div>
           </div>
 
-          {/* Analytics Row: Inventory Values Donut + Top Stock Bars */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="bg-white rounded-3xl border border-[#DCE7F0] shadow-soft p-5 flex flex-col justify-between">
-              <h3 className="font-extrabold text-sm text-[#0E3A5D] mb-4">Inventory Values</h3>
-              <div className="flex items-center justify-center gap-6 my-2">
-                <div
-                  className="w-28 h-28 rounded-full flex items-center justify-center relative"
-                  style={{
-                    background: `conic-gradient(#1E4356 0% ${availPct}%, #B8CBD8 ${availPct}% 100%)`,
-                  }}
-                >
-                  <div className="w-16 h-16 rounded-full bg-white flex flex-col items-center justify-center text-center">
-                    <span className="text-sm font-extrabold text-[#0E3A5D]">{availPct}%</span>
-                    <span className="text-[9px] text-[#64748B] font-semibold">In Stock</span>
-                  </div>
-                </div>
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded bg-[#B8CBD8]" />
-                    <span className="text-[#64748B] font-semibold">Sold units ({soldPct}%)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded bg-[#1E4356]" />
-                    <span className="text-[#0E3A5D] font-bold">Available ({availPct}%)</span>
-                  </div>
-                </div>
-              </div>
+          <nav className="space-y-1">
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                onClick={() => { setActiveTab(item.key); setMobileMenuOpen(false); }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                  activeTab === item.key
+                    ? 'bg-[#159B72] text-white shadow-sm'
+                    : 'text-[#172B35] hover:bg-[#F0FDF8] hover:text-[#087653]'
+                }`}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div className="pt-4 mt-4 border-t border-slate-100 space-y-1">
+          {onBackToWebsite && (
+            <button onClick={onBackToWebsite} className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#718096] hover:bg-slate-50 hover:text-[#172B35]">
+              <ArrowLeft className="w-4 h-4" /> Back to Website
+            </button>
+          )}
+          <button onClick={logout} className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50">
+            <LogOut className="w-4 h-4" /> Logout
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        {/* 1. BILLING (DEFAULT) */}
+        {activeTab === 'billing' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-2xl font-bold text-[#172B35]">Counter POS Billing</h1>
             </div>
 
-            <div className="bg-white rounded-3xl border border-[#DCE7F0] shadow-soft p-5 space-y-3 lg:col-span-2">
-              <h3 className="font-extrabold text-sm text-[#0E3A5D]">Top Batches by Available Stock</h3>
-              {liveBatches.length === 0 ? (
-                <p className="text-xs text-[#64748B] py-4">No live batches loaded yet. Add inward stock to populate analytics.</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {liveBatches.slice(0, 5).map((b: any) => {
-                    const maxQty = Math.max(...liveBatches.slice(0, 5).map((x: any) => Number(x.available_stock || 0)), 1);
-                    const pct = Math.max(8, Math.round((Number(b.available_stock || 0) / maxQty) * 100));
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              {/* Left: Medicine Search & List */}
+              <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={posSearch}
+                    onChange={(e) => setPosSearch(e.target.value)}
+                    placeholder="Search medicine by name, brand, generic salt, or barcode..."
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#159B72]"
+                  />
+                </div>
+
+                <div className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
+                  {filteredPosMeds.map((med) => {
+                    const batch = (med.batches || []).find((b: any) => b.is_active && b.available_stock > 0);
+                    const avail = med.total_available_stock ?? batch?.available_stock ?? 0;
+                    const pSingle = med.price_single ?? batch?.selling_price;
                     return (
-                      <div key={b.id} className="grid grid-cols-12 items-center gap-3 text-xs">
-                        <span className="col-span-4 truncate font-semibold text-[#0E3A5D]">
-                          {b.medicine_name || b.batch_number}
-                        </span>
-                        <div className="col-span-6 h-2.5 rounded-full bg-[#EDF3F7] overflow-hidden">
-                          <div className="h-full rounded-full bg-[#1E4356]" style={{ width: `${pct}%` }} />
+                      <div key={med.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="font-semibold text-sm text-[#172B35]">{med.name} {med.strength ? <span className="text-xs text-[#718096]">({med.strength})</span> : null}</p>
+                          <p className="text-xs text-[#718096]">
+                            {med.generic_name} · Stock: <strong className={avail <= (med.min_stock_alert || 10) ? 'text-amber-600' : 'text-[#087653]'}>{avail}</strong>
+                            {batch ? ` · Batch ${batch.batch_number} (Exp ${batch.expiry_date})` : ''}
+                          </p>
                         </div>
-                        <span className="col-span-2 text-right font-bold text-[#159B72]">
-                          {b.available_stock} u
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            disabled={avail <= 0}
+                            onClick={() => addToCart(med, 'single')}
+                            className="px-3 py-1.5 rounded-lg bg-[#159B72] text-white text-xs font-semibold hover:bg-[#087653] disabled:opacity-40"
+                          >
+                            + {med.sale_unit_single || 'Unit'} {pSingle ? `(Rs.${pSingle})` : ''}
+                          </button>
+                          {med.pack_size > 1 && (
+                            <button
+                              disabled={avail < med.pack_size}
+                              onClick={() => addToCart(med, 'pack')}
+                              className="px-3 py-1.5 rounded-lg bg-[#12A89A] text-white text-xs font-semibold hover:bg-[#087653] disabled:opacity-40"
+                            >
+                              + {med.sale_unit_pack || 'Pack'} {med.price_pack ? `(Rs.${med.price_pack})` : ''}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* Quick Actions & Fast Navigation */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-3">
-              <h3 className="font-bold text-sm text-[#172B35]">Quick Operational Terminals</h3>
-              <div className="space-y-2">
-                <button
-                  onClick={() => selectTab('pos')}
-                  className="w-full p-3 rounded-xl bg-slate-50 hover:bg-[#159B72]/10 hover:text-[#087653] border border-slate-200 flex items-center justify-between text-xs font-semibold transition"
-                >
-                  <span className="flex items-center">
-                    <ShoppingCart className="w-4 h-4 mr-2 text-[#159B72]" /> Launch Counter POS
-                  </span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-
-                <button
-                  onClick={() => selectTab('stock_in')}
-                  className="w-full p-3 rounded-xl bg-slate-50 hover:bg-[#159B72]/10 hover:text-[#087653] border border-slate-200 flex items-center justify-between text-xs font-semibold transition"
-                >
-                  <span className="flex items-center">
-                    <Plus className="w-4 h-4 mr-2 text-[#12A89D]" /> Inward Stock from Supplier
-                  </span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-
-                <button
-                  onClick={() => selectTab('staff')}
-                  className="w-full p-3 rounded-xl bg-slate-50 hover:bg-[#159B72]/10 hover:text-[#087653] border border-slate-200 flex items-center justify-between text-xs font-semibold transition"
-                >
-                  <span className="flex items-center">
-                    <Users className="w-4 h-4 mr-2 text-purple-600" /> Manage Staff Permissions
-                  </span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Concurrency Status */}
-            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-sm text-[#172B35]">Live 4-State Concurrency Engine</h3>
-                  <p className="text-xs text-[#718096]">Physical counter POS & Online Marketplace sync</p>
-                </div>
-                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  select_for_update Active
-                </span>
               </div>
 
-              <div className="grid grid-cols-4 gap-3 text-center">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[10px] uppercase font-bold text-[#718096]">Total Stock</span>
-                  <div className="text-lg font-black text-[#172B35]">{totalStockUnits} units</div>
-                </div>
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-100">
-                  <span className="text-[10px] uppercase font-bold text-emerald-700">Available</span>
-                  <div className="text-lg font-black text-emerald-800">{availableStockUnits} units</div>
-                </div>
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-100">
-                  <span className="text-[10px] uppercase font-bold text-amber-700">Reserved (Online)</span>
-                  <div className="text-lg font-black text-amber-800">{reservedStockUnits} units</div>
-                </div>
-                <div className="p-3 rounded-xl bg-blue-50 border border-blue-100">
-                  <span className="text-[10px] uppercase font-bold text-blue-700">Sold (Counter)</span>
-                  <div className="text-lg font-black text-blue-800">{soldStockUnits} units</div>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-[#718096]">
-                Anti-overselling guarantee: {reservedStockUnits} units are currently locked for online customer orders, preventing counter POS double-selling.
-              </p>
-            </div>
-          </div>
-        </div>
-        );
-      })()}
-
-      {/* SECTION 2: MEDICINE INVENTORY */}
-      {activeTab === 'inventory' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center space-x-2">
-                <h3 className="font-bold text-base text-[#172B35]">Medicine Inventory Directory</h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-[#718096]">
-                  Phase 3 Schema Model
-                </span>
-              </div>
-              <p className="text-xs text-[#718096]">FEFO batch-tracked stock with 4-state concurrency breakdown.</p>
-            </div>
-
-            <button
-              onClick={() => setStockInModal(true)}
-              className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs self-start md:self-auto"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Stock Batch</span>
-            </button>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F7FAF9] text-[#718096] uppercase border-b border-slate-200 font-bold">
-                <tr>
-                  <th className="p-3.5">Medicine Name</th>
-                  <th className="p-3.5">Batch #</th>
-                  <th className="p-3.5">Category</th>
-                  <th className="p-3.5 text-center">Total</th>
-                  <th className="p-3.5 text-center text-emerald-700">Available</th>
-                  <th className="p-3.5 text-center text-amber-700">Reserved</th>
-                  <th className="p-3.5">Cost Price</th>
-                  <th className="p-3.5">Retail Price</th>
-                  <th className="p-3.5">Expiry Date</th>
-                  <th className="p-3.5">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-[#172B35]">
-                {displayInventory.map(item => (
-                  <tr key={item.id} className="hover:bg-slate-50">
-                    <td className="p-3.5 font-bold">{item.name}</td>
-                    <td className="p-3.5 font-mono text-[11px] text-[#718096]">{item.batch}</td>
-                    <td className="p-3.5 text-[#718096]">{item.category}</td>
-                    <td className="p-3.5 text-center font-bold">{item.total}</td>
-                    <td className="p-3.5 text-center font-bold text-emerald-700 bg-emerald-50/50">{item.available}</td>
-                    <td className="p-3.5 text-center font-bold text-amber-700 bg-amber-50/50">{item.reserved}</td>
-                    <td className="p-3.5 text-[#718096]">Rs {item.cost.toFixed(2)}</td>
-                    <td className="p-3.5 font-bold text-[#159B72]">Rs {item.price.toFixed(2)}</td>
-                    <td className="p-3.5 text-[#718096]">{item.expiry}</td>
-                    <td className="p-3.5">
-                      {item.status === 'HEALTHY' && (
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          Active
-                        </span>
-                      )}
-                      {item.status === 'NEAR_EXPIRY' && (
-                        <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                          Expiring Soon
-                        </span>
-                      )}
-                      {item.status === 'LOW_STOCK' && (
-                        <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                          Low Stock
-                        </span>
-                      )}
-                      {item.status === 'CRITICAL_EXPIRY' && (
-                        <span className="text-[10px] font-bold text-rose-800 bg-rose-100 px-2 py-0.5 rounded-full border border-rose-300">
-                          Critical (&lt;30d)
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 3: STOCK IN */}
-      {activeTab === 'stock_in' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-6 space-y-5 max-w-2xl">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="font-bold text-base text-[#172B35]">Stock Inward Terminal (Purchases Restocking)</h3>
-            <p className="text-xs text-[#718096]">Log newly received medicine batches with supplier invoice details.</p>
-          </div>
-
-          <form onSubmit={handleStockInSubmit} className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="font-semibold text-[#172B35]">Medicine Brand Name</label>
-                <input
-                  type="text"
-                  required
-                  value={newBatchName}
-                  onChange={(e) => setNewBatchName(e.target.value)}
-                  placeholder="e.g. Panadol Extra"
-                  className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-[#172B35]">Batch / Lot Number</label>
-                <input
-                  type="text"
-                  required
-                  value={newBatchNum}
-                  onChange={(e) => setNewBatchNum(e.target.value)}
-                  placeholder="e.g. LOT-2026-X"
-                  className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-1">
-                <label className="font-semibold text-[#172B35]">Quantity (Units)</label>
-                <input
-                  type="number"
-                  required
-                  value={newBatchQty}
-                  onChange={(e) => setNewBatchQty(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-[#172B35]">Purchase Cost (Rs)</label>
-                <input
-                  type="number"
-                  required
-                  value={newBatchCost}
-                  onChange={(e) => setNewBatchCost(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-[#172B35]">Retail Price (Rs)</label>
-                <input
-                  type="number"
-                  required
-                  value={newBatchPrice}
-                  onChange={(e) => setNewBatchPrice(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl font-bold text-[#159B72]"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-semibold text-[#172B35]">Expiry Date (FEFO Determinant)</label>
-              <input
-                type="date"
-                required
-                value={newBatchExp}
-                onChange={(e) => setNewBatchExp(e.target.value)}
-                className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="px-6 py-2.5 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white font-bold transition shadow-xs flex items-center space-x-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Record Stock Inward</span>
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* SECTION 4: STOCK OUT */}
-      {activeTab === 'stock_out' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-6 space-y-4 max-w-xl">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="font-bold text-base text-[#172B35]">Stock Adjustment / Write-Off (Stock Out)</h3>
-            <p className="text-xs text-[#718096]">Log damaged, expired, or returned medicine stock with audit rationale.</p>
-          </div>
-
-          <div className="space-y-3 text-xs">
-            <div className="space-y-1">
-              <label className="font-semibold text-[#172B35]">Select Medicine Batch</label>
-              <select className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl">
-                {inventory.map(i => (
-                  <option key={i.id} value={i.id}>{i.name} (Batch: {i.batch}) - Avail: {i.available}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="font-semibold text-[#172B35]">Write-Off Quantity</label>
-                <input type="number" defaultValue={5} className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl" />
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-[#172B35]">Reason</label>
-                <select className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl">
-                  <option>Expired Stock Quarantine</option>
-                  <option>Physical Damage / Leakage</option>
-                  <option>Distributor Recall</option>
-                  <option>Internal Clinic Consumption</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-semibold text-[#172B35]">Remarks / Audit Note</label>
-              <textarea rows={2} placeholder="Mandatory regulatory audit explanation..." className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl" />
-            </div>
-
-            <button
-              onClick={() => alert('Stock out deduction registered in audit log.')}
-              className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition shadow-xs"
-            >
-              Confirm Stock Outward Deduction
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 5: FEFO BATCHES & EXPIRY MANAGEMENT */}
-      {(activeTab === 'batches' || activeTab === 'expiry') && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-base text-[#172B35]">FEFO (First-Expiry-First-Out) Prioritization Queue</h3>
-              <p className="text-xs text-[#718096]">Automatic queue ensuring oldest batches are dispensed before newer shipments.</p>
-            </div>
-            <span className="text-xs font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200">
-              1 Critical Batch (&lt;30d)
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {inventory.filter(i => i.daysLeft < 100).map(item => (
-              <div key={item.id} className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h4 className="font-bold text-sm text-[#172B35]">{item.name}</h4>
-                    <span className="font-mono text-xs text-[#718096]">Batch: {item.batch}</span>
-                  </div>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${item.daysLeft < 30 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>
-                    Expires in {item.daysLeft} days ({item.expiry})
-                  </span>
+              {/* Right: Current Bill Cart */}
+              <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
+                <h2 className="font-bold text-lg">Current Bill</h2>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Customer name (optional)" className="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                  <input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="Phone (optional)" className="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
                 </div>
 
-                <div className="flex justify-between text-xs text-[#718096] pt-1">
-                  <span>Available: <strong className="text-[#172B35]">{item.available} units</strong></span>
-                  <span>Unit Retail: <strong className="text-[#159B72]">Rs {item.price}</strong></span>
-                </div>
-
-                <div className="pt-2 flex space-x-2">
-                  <button
-                    onClick={() => { selectTab('pos'); addPosItem(item); }}
-                    className="w-1/2 py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition"
-                  >
-                    Prioritize at POS
-                  </button>
-                  <button
-                    onClick={() => selectTab('stock_out')}
-                    className="w-1/2 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-[#718096] text-xs font-semibold transition"
-                  >
-                    Quarantine
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 6: LOW-STOCK ALERTS */}
-      {activeTab === 'low_stock' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5">
-            <h3 className="font-bold text-base text-[#172B35]">Low-Stock Threshold Alerts</h3>
-            <p className="text-xs text-[#718096]">Items below reorder safety stock level (Threshold: 20 units).</p>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-3">
-            {inventory.filter(i => i.available < 20).map(item => (
-              <div key={item.id} className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between">
-                <div>
-                  <h4 className="font-bold text-sm text-[#172B35]">{item.name}</h4>
-                  <span className="text-xs text-rose-700 font-bold">Only {item.available} units available</span>
-                </div>
-
-                <button
-                  onClick={() => selectTab('stock_in')}
-                  className="px-4 py-2 rounded-xl bg-[#159B72] text-white text-xs font-bold"
-                >
-                  Generate Purchase Order
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 7: POINT OF SALE (POS) & COMMERCIAL BILLING TERMINAL */}
-      {activeTab === 'pos' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          
-          {/* Left Column: Barcode Scanning, Category Filter & Medicine Catalog (7 Cols) */}
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="font-black text-base text-[#172B35] flex items-center space-x-2">
-                  <ShoppingCart className="w-5 h-5 text-[#159B72]" />
-                  <span>Counter POS Billing Terminal</span>
-                </h3>
-                <p className="text-xs text-[#718096]">Rapid walk-in medicine lookup and barcode billing.</p>
-              </div>
-              <span className="text-xs text-[#087653] bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl font-bold self-start sm:self-auto">
-                Cashier: {user?.username}
-              </span>
-            </div>
-
-            {/* Barcode & Search Input with Fast Enter Quick-Add */}
-            <form onSubmit={handleBarcodeSubmit} className="relative">
-              <Barcode className="w-4 h-4 text-[#718096] absolute left-3.5 top-1/2 transform -translate-y-1/2" />
-              <input
-                type="text"
-                value={posSearch}
-                onChange={(e) => setPosSearch(e.target.value)}
-                placeholder="Scan barcode or type medicine name (Press Enter to quick-add)..."
-                className="w-full pl-10 pr-20 py-2.5 text-xs bg-[#F7FAF9] border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#159B72]/30 focus:border-[#159B72] transition"
-              />
-              <button
-                type="submit"
-                className="absolute right-2 top-1/2 transform -translate-y-1/2 px-2.5 py-1 rounded-lg bg-[#159B72] hover:bg-[#087653] text-white text-[11px] font-bold transition"
-              >
-                Enter
-              </button>
-            </form>
-
-            {/* Category Filter Chips */}
-            <div className="flex flex-wrap gap-1.5 text-xs">
-              {['ALL', 'Analgesic', 'Antibiotic', 'Gastro', 'Cold & Sinus', 'Vitamins'].map(cat => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setPosCategoryFilter(cat)}
-                  className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition ${
-                    posCategoryFilter === cat 
-                      ? 'bg-[#159B72] text-white font-bold' 
-                      : 'bg-slate-50 text-[#718096] hover:bg-slate-100 border border-slate-200/60'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {/* Medicine Inventory List */}
-            <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
-              {displayInventory
-                .filter(i => {
-                  const q = posSearch.toLowerCase();
-                  const matchesSearch = i.name.toLowerCase().includes(q) || i.batch.toLowerCase().includes(q);
-                  const matchesCat = posCategoryFilter === 'ALL' || i.category.toLowerCase().includes(posCategoryFilter.toLowerCase());
-                  return matchesSearch && matchesCat;
-                })
-                .map(item => (
-                  <div 
-                    key={item.id} 
-                    className="p-3 rounded-xl border border-slate-100 hover:border-[#159B72] bg-[#F7FAF9] flex items-center justify-between transition group"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="font-bold text-xs text-[#172B35] group-hover:text-[#159B72] transition">
-                        {item.name}
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {cart.length === 0 ? (
+                    <p className="text-sm text-[#718096] text-center py-6">No items added yet.</p>
+                  ) : cart.map((item, idx) => (
+                    <div key={`${item.medicine_id}-${item.unit_type}`} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold truncate">{item.name} ({item.unit_label})</p>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span>Qty:</span>
+                          <input type="number" min={1} value={item.quantity} onChange={(e) => setCart(prev => prev.map((c, i) => i === idx ? { ...c, quantity: Math.max(1, Number(e.target.value)) } : c))} className="w-14 px-1.5 py-0.5 rounded border border-slate-200 bg-white" />
+                          <span>Rs.</span>
+                          <input type="number" min={0} value={item.unit_price} onChange={(e) => setCart(prev => prev.map((c, i) => i === idx ? { ...c, unit_price: Math.max(0, Number(e.target.value)) } : c))} className="w-16 px-1.5 py-0.5 rounded border border-slate-200 bg-white" />
+                        </div>
                       </div>
-                      <div className="flex items-center space-x-2 text-[10px] text-[#718096]">
-                        <span className="font-mono">Batch: {item.batch}</span>
-                        <span>•</span>
-                        <span className="text-emerald-700 font-bold">{item.available} in stock</span>
-                        <span>•</span>
-                        <span>Exp: {item.expiry}</span>
+                      <div className="text-right">
+                        <p className="font-bold">Rs. {(item.unit_price * item.quantity).toFixed(2)}</p>
+                        <button onClick={() => setCart(prev => prev.filter((_, i) => i !== idx))} className="text-rose-600 mt-1"><Trash2 className="w-3.5 h-3.5 inline" /></button>
                       </div>
                     </div>
+                  ))}
+                </div>
 
-                    <div className="flex items-center space-x-3">
-                      <span className="font-black text-xs text-[#159B72]">
-                        Rs {item.price.toFixed(2)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => addPosItem(item)}
-                        className="px-3 py-1.5 rounded-lg bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition shadow-xs flex items-center space-x-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                  <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as any)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                    <option value="CASH">Cash</option>
+                    <option value="JAZZCASH">JazzCash</option>
+                    <option value="EASYPAISA">Easypaisa</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                  </select>
+                  <input type="number" min={0} value={billDiscount} onChange={(e) => setBillDiscount(e.target.value)} placeholder="Discount (Rs.)" className="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                </div>
+                {paymentMethod !== 'CASH' && (
+                  <input value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder={`${paymentMethod} Transaction Reference *`} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                )}
 
-          {/* Right Column: Walk-in Cash Bill & Payment Controls (5 Cols) */}
-          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-            
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="font-black text-sm text-[#172B35]">Walk-in Cash Invoice</h3>
-                <span className="text-[11px] text-[#718096] font-mono">Invoice #{Date.now().toString().slice(-5)}</span>
-              </div>
-              {posCart.length > 0 && (
-                <button
-                  type="button"
-                  onClick={clearPosCart}
-                  className="text-xs text-rose-600 hover:text-rose-800 font-bold"
-                >
-                  Clear Cart
+                <div className="flex items-center justify-between text-sm pt-2 border-t border-slate-100">
+                  <span className="text-[#718096]">Subtotal: Rs. {cartSubtotal.toFixed(2)}</span>
+                  <span className="text-lg font-bold text-[#087653]">Total: Rs. {cartTotal.toFixed(2)}</span>
+                </div>
+
+                <button onClick={finalizeBill} className="w-full py-3 rounded-xl bg-[#159B72] text-white font-semibold hover:bg-[#087653] transition">
+                  Finalize & Print Bill
                 </button>
-              )}
+              </div>
             </div>
 
-            {/* Cart Items List with Quantity Steppers */}
-            {posCart.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#718096] space-y-2 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
-                <ShoppingCart className="w-6 h-6 mx-auto text-slate-300" />
-                <p className="font-bold text-[#172B35]">Bill is Empty</p>
-                <p className="text-[11px]">Scan or click medicines on the left to start billing.</p>
-              </div>
-            ) : (
-              <div className="space-y-2 max-h-56 overflow-y-auto divide-y divide-slate-100 pr-1">
-                {posCart.map(item => (
-                  <div key={item.id} className="pt-2 flex items-center justify-between text-xs">
-                    <div className="space-y-0.5 max-w-[160px]">
-                      <div className="font-bold text-[#172B35] truncate">{item.name}</div>
-                      <div className="text-[10px] text-[#718096]">Rs {item.price} each • Batch: {item.batch}</div>
-                    </div>
-
-                    {/* Quantity Stepper [-] qty [+] */}
-                    <div className="flex items-center space-x-1.5">
-                      <button
-                        type="button"
-                        onClick={() => updatePosQty(item.id, -1)}
-                        className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-[#172B35] flex items-center justify-center font-bold"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="w-6 text-center font-bold text-xs">{item.qty}</span>
-                      <button
-                        type="button"
-                        onClick={() => updatePosQty(item.id, 1)}
-                        className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-[#172B35] flex items-center justify-center font-bold"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center space-x-2">
-                      <span className="font-black text-[#172B35] w-14 text-right">
-                        Rs {item.price * item.qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removePosItem(item.id)}
-                        className="text-slate-400 hover:text-rose-600 p-1"
-                        title="Remove"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+            {/* Bill Preview Modal */}
+            {previewBill && (
+              <div className="bg-white rounded-2xl border-2 border-[#159B72] p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-lg">Receipt: {previewBill.bill_number}</h3>
+                  <div className="flex gap-2">
+                    <button onClick={() => window.print()} className="px-3 py-1.5 rounded-lg bg-[#159B72] text-white text-xs font-semibold flex items-center gap-1"><Printer className="w-3.5 h-3.5" /> Print</button>
+                    <button onClick={() => setPreviewBill(null)} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs">Close</button>
                   </div>
-                ))}
+                </div>
+                <p className="text-xs text-[#718096]">Customer: {previewBill.customer_name || 'Walk-in'} · Payment: {previewBill.payment_method} {previewBill.payment_reference ? `(${previewBill.payment_reference})` : ''}</p>
+                <div className="text-xs divide-y divide-slate-100">
+                  {previewBill.items?.map((i: any) => (
+                    <div key={i.id} className="py-1.5 flex justify-between">
+                      <span>{i.medicine_name} x{i.quantity} ({i.sale_unit})</span>
+                      <span>Rs. {i.line_total}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-right font-bold text-sm">Total Paid: Rs. {previewBill.total_amount}</p>
               </div>
             )}
 
-            {/* Calculations & Discounts */}
-            <div className="border-t border-slate-200 pt-3 space-y-2 text-xs">
-              <div className="flex justify-between text-[#718096]">
-                <span>Gross Subtotal:</span>
-                <span className="font-semibold text-[#172B35]">Rs {posSubtotal}</span>
-              </div>
-
-              {/* Discount Controls: % or PKR */}
-              <div className="space-y-1.5 bg-[#F7FAF9] p-2.5 rounded-xl border border-slate-200">
-                <div className="flex items-center justify-between text-[11px] font-bold text-[#718096]">
-                  <span>Customer Discount:</span>
-                  <div className="flex space-x-1">
-                    <button
-                      type="button"
-                      onClick={() => setDiscountType('percent')}
-                      className={`px-2 py-0.5 rounded text-[10px] ${discountType === 'percent' ? 'bg-[#159B72] text-white font-bold' : 'bg-slate-200'}`}
-                    >
-                      %
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDiscountType('fixed')}
-                      className={`px-2 py-0.5 rounded text-[10px] ${discountType === 'fixed' ? 'bg-[#159B72] text-white font-bold' : 'bg-slate-200'}`}
-                    >
-                      PKR
-                    </button>
+            {/* Sequential Bill History & Returns */}
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold text-lg">Bill History</h2>
+                  <div className="flex gap-2">
+                    <input value={billSearch} onChange={(e) => setBillSearch(e.target.value)} placeholder="Search bill #, customer..." className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs" />
+                    <button onClick={loadBillsAndReturns} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold">Search</button>
                   </div>
                 </div>
+                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  {bills.map((b) => (
+                    <div key={b.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <p className="font-bold">{b.bill_number} · <span className="text-[#087653]">Rs. {b.total_amount}</span></p>
+                        <p className="text-[#718096]">{b.customer_name || 'Walk-in'} · {b.payment_method} · {new Date(b.created_at).toLocaleDateString()}</p>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button onClick={() => setPreviewBill(b)} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">View/Print</button>
+                        <button onClick={() => { setSelectedBillForReturn(b); setReturnQtys({}); }} className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 flex items-center gap-1"><RotateCcw className="w-3 h-3" /> Return</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex space-x-1">
-                    {[0, 5, 10, 15].map(pct => (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() => { setDiscountType('percent'); setDiscountPercent(pct); }}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
-                          discountType === 'percent' && discountPercent === pct 
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300' 
-                            : 'bg-white text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        {pct}%
-                      </button>
+              {/* Returns History (Highlighted in Red/Pink) */}
+              <div className="bg-white rounded-2xl border border-rose-200 p-5 space-y-3">
+                <h2 className="font-bold text-lg text-rose-800">Medicine Returns</h2>
+                {selectedBillForReturn && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2 text-xs">
+                    <p className="font-bold text-rose-900">Return from {selectedBillForReturn.bill_number}</p>
+                    {selectedBillForReturn.items?.map((bi: any) => (
+                      <div key={bi.id} className="flex items-center justify-between">
+                        <span>{bi.medicine_name} (Sold: {bi.quantity}, Returned: {bi.returned_quantity})</span>
+                        <input
+                          type="number" min={0} max={bi.quantity - bi.returned_quantity}
+                          value={returnQtys[bi.id] || 0}
+                          onChange={(e) => setReturnQtys(prev => ({ ...prev, [bi.id]: Number(e.target.value) }))}
+                          className="w-16 px-2 py-1 rounded border border-rose-200 bg-white"
+                        />
+                      </div>
+                    ))}
+                    <div className="grid grid-cols-2 gap-2">
+                      <input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Return reason *" className="px-2.5 py-1.5 rounded border border-rose-200 bg-white" />
+                      <select value={returnCondition} onChange={(e) => setReturnCondition(e.target.value as any)} className="px-2.5 py-1.5 rounded border border-rose-200 bg-white">
+                        <option value="GOOD">Good / Sealed</option>
+                        <option value="OPENED">Opened</option>
+                        <option value="DAMAGED">Damaged</option>
+                        <option value="EXPIRED">Expired</option>
+                      </select>
+                    </div>
+                    <div className="flex gap-2">
+                      <button onClick={submitReturn} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold">Submit Return</button>
+                      <button onClick={() => setSelectedBillForReturn(null)} className="px-3 py-1.5 rounded-lg border border-rose-200 bg-white">Cancel</button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {returns.map((r) => (
+                    <div key={r.id} className="p-3 rounded-xl bg-rose-50/80 border border-rose-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-rose-900">{r.return_number} (Bill {r.original_bill_number}) · Refund: Rs. {r.refund_amount}</p>
+                        <p className="text-rose-700">{r.reason} · Condition: {r.condition} · Status: <strong>{r.inspection_status}</strong></p>
+                      </div>
+                      {r.inspection_status === 'PENDING' && (
+                        <div className="flex gap-1.5">
+                          <button onClick={() => inspectReturn(r.id, 'APPROVED_RESTOCK')} className="px-2 py-1 rounded bg-[#159B72] text-white font-semibold">Approve Restock</button>
+                          <button onClick={() => inspectReturn(r.id, 'QUARANTINED')} className="px-2 py-1 rounded bg-amber-600 text-white font-semibold">Quarantine</button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2. OVERVIEW */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-2xl font-bold">Overview & Analytics</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                {(['today', 'week', 'month', 'year', 'custom'] as const).map((p) => (
+                  <button key={p} onClick={() => setPeriod(p)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize ${period === p ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-200'}`}>{p}</button>
+                ))}
+                {period === 'custom' && (
+                  <>
+                    <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} className="px-2 py-1 rounded border text-xs" />
+                    <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} className="px-2 py-1 rounded border text-xs" />
+                    <button onClick={loadOverview} className="px-3 py-1.5 rounded-lg bg-[#159B72] text-white text-xs font-semibold">Apply</button>
+                  </>
+                )}
+                <button onClick={() => downloadCsv('inventory')} className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold flex items-center gap-1"><Download className="w-3.5 h-3.5" /> Export CSV</button>
+              </div>
+            </div>
+
+            {overview && (
+              <>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {[
+                    ['Total Sales', `Rs. ${overview.financials.total_sales}`],
+                    ['Counter / Online', `Rs. ${overview.financials.counter_sales} / Rs. ${overview.financials.marketplace_sales}`],
+                    ['Gross Profit', `Rs. ${overview.financials.gross_profit}`],
+                    ['Net Profit', `Rs. ${overview.financials.net_profit}`],
+                    ['Purchases', `Rs. ${overview.financials.purchases}`],
+                    ['Expenses', `Rs. ${overview.financials.expenses}`],
+                    ['Refunds & Discounts', `Rs. ${overview.financials.refunds} / Rs. ${overview.financials.discounts}`],
+                    ['Stock Value', `Rs. ${overview.stock.stock_value} (${overview.stock.available_stock} units)`],
+                  ].map(([label, val]) => (
+                    <div key={label} className="bg-white rounded-2xl border border-slate-200/80 p-4">
+                      <p className="text-xs text-[#718096]">{label}</p>
+                      <p className="text-lg font-bold mt-1 text-[#172B35]">{val}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+                    <h2 className="font-bold">Top Selling Medicines</h2>
+                    {overview.top_medicines?.map((m: any) => (
+                      <div key={m.name} className="flex justify-between text-sm py-1 border-b border-slate-100">
+                        <span>{m.name}</span>
+                        <span className="font-semibold">{m.qty_sold} sold · Rs. {m.revenue}</span>
+                      </div>
                     ))}
                   </div>
 
-                  {discountType === 'percent' ? (
-                    <div className="flex items-center space-x-1">
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={discountPercent}
-                        onChange={(e) => setDiscountPercent(Math.max(0, Number(e.target.value)))}
-                        className="w-14 px-2 py-1 text-right bg-white border border-slate-200 rounded-lg text-xs font-bold"
-                      />
-                      <span className="text-[10px] text-slate-500">%</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center space-x-1">
-                      <span className="text-[10px] text-slate-500">Rs</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={discountFixed}
-                        onChange={(e) => setDiscountFixed(Math.max(0, Number(e.target.value)))}
-                        className="w-16 px-2 py-1 text-right bg-white border border-slate-200 rounded-lg text-xs font-bold"
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Net Payable Total */}
-              <div className="flex justify-between font-black text-sm text-[#172B35] border-t border-slate-100 pt-2">
-                <span>Net Total Payable:</span>
-                <span className="text-base text-[#159B72]">Rs {posTotal}</span>
-              </div>
-
-              {/* Cash Received & Quick Tender Presets */}
-              <div className="space-y-1.5 pt-1">
-                <div className="flex justify-between items-center">
-                  <span className="font-bold text-[#718096]">Cash Tendered:</span>
-                  <div className="flex items-center space-x-1">
-                    <span className="text-xs font-bold text-slate-500">Rs</span>
-                    <input
-                      type="number"
-                      value={cashTendered}
-                      onChange={(e) => setCashTendered(Number(e.target.value))}
-                      className="w-24 px-2.5 py-1 text-right bg-emerald-50 border border-emerald-300 rounded-lg font-black text-xs text-emerald-900"
-                    />
-                  </div>
-                </div>
-
-                {/* Quick Tender Buttons */}
-                <div className="flex flex-wrap gap-1 justify-end pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setCashTendered(posTotal)}
-                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
-                  >
-                    Exact
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCashTendered(500)}
-                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
-                  >
-                    500
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCashTendered(1000)}
-                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
-                  >
-                    1,000
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCashTendered(5000)}
-                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
-                  >
-                    5,000
-                  </button>
-                </div>
-
-                {/* Change Due Display */}
-                <div className="flex justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 font-bold text-xs">
-                  <span className="text-emerald-900">Change Due to Customer:</span>
-                  <span className="text-sm font-black text-[#087653]">Rs {changeDue}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Complete Sale CTA */}
-            <button
-              type="button"
-              onClick={handleCompletePosSale}
-              disabled={posCart.length === 0}
-              className="w-full py-3 rounded-xl bg-[#159B72] hover:bg-[#087653] disabled:opacity-50 text-white font-bold text-xs shadow-sm transition flex items-center justify-center space-x-1.5"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Complete Sale & Print Thermal Receipt</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 8: SALES HISTORY */}
-      {activeTab === 'sales_history' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-bold text-base text-[#172B35]">Counter Sales Audit Trail</h3>
-              <p className="text-xs text-[#718096]">Today's completed physical walk-in sales receipts.</p>
-            </div>
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-              Total Today: Rs 48,250
-            </span>
-          </div>
-
-          <div className="divide-y divide-slate-100 text-xs">
-            {[
-              { id: 'INV-1092', time: '10:45 AM', cashier: 'cashier_ali', items: '2x Panadol Extra, 1x Risek 20mg', total: 310, payment: 'Cash Counter' },
-              { id: 'INV-1091', time: '10:20 AM', cashier: 'cashier_ali', items: '1x Augmentin 625mg', total: 380, payment: 'Cash Counter' },
-              { id: 'INV-1090', time: '09:55 AM', cashier: 'owner_b', items: '3x Disprin 300mg, 1x Softin 10mg', total: 130, payment: 'Cash Counter' }
-            ].map((s, idx) => (
-              <div key={idx} className="py-3 flex items-center justify-between">
-                <div>
-                  <div className="font-bold text-[#172B35]">{s.id} • {s.time}</div>
-                  <span className="text-[#718096]">{s.items} (Billed by: {s.cashier})</span>
-                </div>
-                <div className="text-right">
-                  <span className="font-black text-sm text-[#159B72]">Rs {s.total}</span>
-                  <span className="text-[10px] text-emerald-700 block">{s.payment}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 9: ONLINE ORDERS */}
-      {activeTab === 'online_orders' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center space-x-2">
-                <h3 className="font-bold text-base text-[#172B35]">Marketplace Consumer Orders Queue</h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  Live Concurrency
-                </span>
-              </div>
-              <p className="text-xs text-[#718096]">
-                Incoming customer orders. Accepting reserves inventory stock atomically via select_for_update().
-              </p>
-            </div>
-            <button
-              onClick={fetchLivePharmacyData}
-              disabled={ordersLoading}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50 transition self-start sm:self-auto"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? 'animate-spin text-[#159B72]' : ''}`} />
-              <span>Refresh Queue</span>
-            </button>
-          </div>
-
-          {liveOrders.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-8 text-center space-y-2">
-              <Clock className="w-8 h-8 mx-auto text-slate-300" />
-              <p className="font-bold text-sm text-[#172B35]">No Orders in Queue</p>
-              <p className="text-xs text-[#718096]">
-                When customers place pickup or COD orders on the DispensaryCare Marketplace, they will appear here instantly.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {liveOrders.map((ord: any) => {
-                const statusPills: Record<string, { label: string; color: string }> = {
-                  PENDING_PHONE_CONFIRMATION: { label: 'Pending Phone Confirmation', color: 'bg-amber-50 text-amber-900 border-amber-300 font-bold' },
-                  CONFIRMED: { label: 'Call Confirmed (Stock Reserved)', color: 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold' },
-                  ACCEPTED: { label: 'Accepted (Stock Reserved)', color: 'bg-blue-50 text-blue-800 border-blue-200' },
-                  PREPARING: { label: 'Packaging Batches', color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
-                  READY_FOR_PICKUP: { label: 'Ready for Counter Handover / Dispatch', color: 'bg-teal-50 text-teal-800 border-teal-200' },
-                  OUT_FOR_DELIVERY: { label: 'Rider Out for Delivery', color: 'bg-purple-50 text-purple-800 border-purple-200' },
-                  COMPLETED: { label: 'Handover Completed & Paid', color: 'bg-slate-100 text-slate-700 border-slate-200' },
-                  REJECTED: { label: 'Rejected by Store', color: 'bg-rose-50 text-rose-800 border-rose-200' },
-                  CANCELLED: { label: 'Cancelled by Customer', color: 'bg-gray-100 text-gray-700 border-gray-200' }
-                };
-
-                const currentStatus = statusPills[ord.status] || { label: ord.status, color: 'bg-slate-100 text-slate-700 border-slate-200' };
-                const isActionBusy = actionLoadingId === ord.id;
-                const isCallingThis = callingOrderId === ord.id;
-                const isHistoryOpen = expandedHistoryOrderId === ord.id;
-
-                return (
-                  <div key={ord.id} className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4 flex flex-col justify-between">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-bold text-xs text-[#172B35]">{ord.order_number}</span>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${currentStatus.color}`}>
-                            {currentStatus.label}
-                          </span>
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+                    <h2 className="font-bold">Record Store Expense</h2>
+                    <form onSubmit={createExpense} className="grid grid-cols-2 gap-2">
+                      <input required value={newExpense.title} onChange={(e) => setNewExpense({ ...newExpense, title: e.target.value })} placeholder="Expense title" className="px-3 py-2 rounded-xl border text-xs" />
+                      <input required type="number" value={newExpense.amount} onChange={(e) => setNewExpense({ ...newExpense, amount: e.target.value })} placeholder="Amount (Rs.)" className="px-3 py-2 rounded-xl border text-xs" />
+                      <select value={newExpense.category} onChange={(e) => setNewExpense({ ...newExpense, category: e.target.value })} className="px-3 py-2 rounded-xl border text-xs">
+                        <option value="RENT">Rent</option><option value="UTILITIES">Utilities</option><option value="SALARY">Salary</option><option value="OTHER">Other</option>
+                      </select>
+                      <button type="submit" className="px-3 py-2 rounded-xl bg-[#159B72] text-white text-xs font-semibold">Add Expense</button>
+                    </form>
+                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 text-xs">
+                      {expenses.map((ex) => (
+                        <div key={ex.id} className="py-1.5 flex justify-between">
+                          <span>{ex.title} ({ex.category})</span>
+                          <span className="font-semibold">Rs. {ex.amount}</span>
                         </div>
-                        <span className="text-[10px] text-slate-400">
-                          {ord.created_at ? new Date(ord.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-                        </span>
-                      </div>
-
-                      {/* Customer & Confirmed Phone Box */}
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#718096]">Customer:</span>
-                          <strong className="text-[#172B35]">{ord.customer_name || ord.customer_username}</strong>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#718096]">Confirmed Phone:</span>
-                          <div className="flex items-center space-x-2">
-                            <span className="font-mono font-bold text-[#172B35]">{ord.contact_phone || 'N/A'}</span>
-                            {ord.contact_phone && (
-                              <a
-                                href={`tel:${ord.contact_phone}`}
-                                className="p-1 rounded-lg bg-[#159B72]/10 text-[#087653] hover:bg-[#159B72]/20 transition"
-                                title="Call Customer"
-                              >
-                                <PhoneCall className="w-3.5 h-3.5" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#718096]">Fulfillment:</span>
-                          <strong className="text-[#172B35]">
-                            {ord.fulfillment_type === 'HOME_DELIVERY' ? 'Cash on Delivery (COD)' : 'In-Store Counter Pickup'}
-                          </strong>
-                        </div>
-                        {ord.delivery_address && (
-                          <div className="pt-1 text-[11px] text-slate-600 border-t border-slate-200/60">
-                            <strong>Address:</strong> {ord.delivery_address}, {ord.delivery_city}
-                          </div>
-                        )}
-                        {ord.customer_notes && (
-                          <div className="text-[11px] text-slate-500 italic">
-                            "{ord.customer_notes}"
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Call Confirmation Status Info */}
-                      <div className="p-2.5 rounded-xl bg-slate-100/70 border border-slate-200 flex items-center justify-between text-[11px]">
-                        <div className="flex items-center space-x-1.5">
-                          <Phone className="w-3.5 h-3.5 text-[#159B72]" />
-                          <span>Calls: <strong>{ord.call_attempts || 0}</strong> attempt{ord.call_attempts === 1 ? '' : 's'}</span>
-                        </div>
-                        <div className="text-right">
-                          <span className="font-semibold text-slate-700">Outcome: </span>
-                          <span className={`font-bold ${ord.call_outcome === 'CONFIRMED' ? 'text-emerald-700' : 'text-amber-800'}`}>
-                            {ord.call_outcome || 'PENDING'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Line Items */}
-                      <div className="border-t border-slate-100 pt-2 space-y-1.5 text-xs">
-                        {ord.items?.map((it: any, i: number) => (
-                          <div key={i} className="flex justify-between text-[#172B35]">
-                            <span>{it.quantity}x {it.medicine_name} {it.batch_number ? `(${it.batch_number})` : ''}</span>
-                            <span className="font-semibold">PKR {it.subtotal}</span>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="font-bold text-sm text-[#159B72] pt-2 border-t border-slate-100 flex justify-between">
-                        <span>Total Payable (Cash):</span>
-                        <span>PKR {ord.total_amount}</span>
-                      </div>
-                    </div>
-
-                    {/* Operational Action Terminal */}
-                    <div className="pt-3 border-t border-slate-100 space-y-2">
-                      
-                      {/* 1. Phone Confirmation Action Box (When pending confirmation) */}
-                      {(ord.status === 'PENDING_PHONE_CONFIRMATION' || ord.call_outcome !== 'CONFIRMED') && ord.status !== 'CANCELLED' && ord.status !== 'REJECTED' && (
-                        <div className="space-y-2">
-                          {!isCallingThis ? (
-                            <button
-                              onClick={() => {
-                                setCallingOrderId(ord.id);
-                                setCallOutcome('CONFIRMED');
-                                setCallNotes('');
-                              }}
-                              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition flex items-center justify-center space-x-1.5"
-                            >
-                              <PhoneCall className="w-3.5 h-3.5" />
-                              <span>Conduct Verification Call & Record Outcome</span>
-                            </button>
-                          ) : (
-                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5 text-xs">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-amber-950 flex items-center">
-                                  <Phone className="w-3.5 h-3.5 mr-1 text-amber-600" />
-                                  Record Call to {ord.contact_phone}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setCallingOrderId(null)}
-                                  className="text-slate-400 hover:text-slate-600"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-
-                              <div>
-                                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                                  Call Outcome *
-                                </label>
-                                <select
-                                  value={callOutcome}
-                                  onChange={(e) => setCallOutcome(e.target.value)}
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-[#159B72] bg-white outline-hidden"
-                                >
-                                  <option value="CONFIRMED">CONFIRMED (Customer Agreed - Atomically Lock Stock)</option>
-                                  <option value="NO_ANSWER">NO ANSWER (Customer Did Not Pick Up)</option>
-                                  <option value="WRONG_NUMBER">WRONG NUMBER (Supplied Phone Invalid)</option>
-                                  <option value="CUSTOMER_CANCELLED">CUSTOMER CANCELLED (Customer Declined on Call)</option>
-                                  <option value="UNABLE_TO_REACH">UNABLE TO REACH (Network Busy / Out of Coverage)</option>
-                                </select>
-                              </div>
-
-                              <div>
-                                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                                  Staff Call Notes
-                                </label>
-                                <input
-                                  type="text"
-                                  value={callNotes}
-                                  onChange={(e) => setCallNotes(e.target.value)}
-                                  placeholder="e.g. Spoke to customer, will pick up at 5pm"
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#159B72] outline-hidden"
-                                />
-                              </div>
-
-                              <button
-                                type="button"
-                                disabled={isActionBusy}
-                                onClick={() => handleRecordCallOutcome(ord.id)}
-                                className="w-full py-2 rounded-lg bg-[#159B72] hover:bg-[#087653] disabled:opacity-50 text-white font-bold text-xs transition"
-                              >
-                                {isActionBusy ? 'Saving Call Outcome...' : 'Save Outcome & Update Order'}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* 2. Order Progression Actions (Only after phone confirmation) */}
-                      {ord.call_outcome === 'CONFIRMED' && (
-                        <div className="space-y-2">
-                          {(ord.status === 'CONFIRMED' || ord.status === 'ACCEPTED') && (
-                            <div className="flex space-x-2">
-                              <button
-                                disabled={isActionBusy}
-                                onClick={() => handleOrderAction(ord.id, 'PREPARE')}
-                                className="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center space-x-1"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>{isActionBusy ? 'Updating...' : 'Start Packaging Items'}</span>
-                              </button>
-                              <button
-                                disabled={isActionBusy}
-                                onClick={() => handleOrderAction(ord.id, 'REJECT')}
-                                className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          )}
-
-                          {ord.status === 'PREPARING' && (
-                            <button
-                              disabled={isActionBusy}
-                              onClick={() => handleOrderAction(ord.id, 'READY')}
-                              className="w-full py-2.5 rounded-xl bg-[#12A89D] hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center space-x-1.5"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>{isActionBusy ? 'Updating...' : 'Mark Ready for Counter Pickup / COD Rider'}</span>
-                            </button>
-                          )}
-
-                          {ord.status === 'READY_FOR_PICKUP' && (
-                            <button
-                              disabled={isActionBusy}
-                              onClick={() => handleOrderAction(ord.id, 'COMPLETE')}
-                              className="w-full py-2.5 rounded-xl bg-[#159B72] hover:bg-[#087653] disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center space-x-1.5"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>{isActionBusy ? 'Finalizing...' : `Complete Handover & Collect PKR ${ord.total_amount}`}</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Completed / Cancelled / Rejected States */}
-                      {ord.status === 'COMPLETED' && (
-                        <div className="p-2.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-center text-xs font-semibold">
-                          ✓ Handover Completed • Payment Collected in Cash
-                        </div>
-                      )}
-
-                      {ord.status === 'REJECTED' && (
-                        <div className="p-2 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-center text-xs font-semibold">
-                          Order Rejected: {ord.rejection_reason || 'Out of stock / store policy'}
-                        </div>
-                      )}
-
-                      {ord.status === 'CANCELLED' && (
-                        <div className="p-2 bg-gray-50 text-gray-700 border border-gray-200 rounded-xl text-center text-xs font-semibold">
-                          Order Cancelled
-                        </div>
-                      )}
-
-                      {/* Expandable Order Status Audit Trail */}
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedHistoryOrderId(isHistoryOpen ? null : ord.id)}
-                          className="w-full flex items-center justify-between text-[11px] text-slate-500 hover:text-[#159B72] transition py-1"
-                        >
-                          <span className="font-semibold">Audit History ({ord.status_history?.length || 0} events)</span>
-                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isHistoryOpen ? 'rotate-180 text-[#159B72]' : ''}`} />
-                        </button>
-
-                        {isHistoryOpen && (
-                          <div className="p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-[11px] animate-in fade-in duration-150">
-                            {ord.status_history && ord.status_history.length > 0 ? (
-                              ord.status_history.map((h: any, idx: number) => (
-                                <div key={idx} className="border-b border-slate-200/50 pb-1.5 last:border-0 last:pb-0">
-                                  <div className="flex items-center justify-between font-bold text-[#172B35]">
-                                    <span>{h.status}</span>
-                                    <span className="text-[10px] text-slate-400 font-normal">
-                                      {new Date(h.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                    </span>
-                                  </div>
-                                  <div className="text-slate-600 mt-0.5">{h.notes}</div>
-                                  <div className="text-[10px] text-slate-400">By: {h.changed_by_username || 'System'}</div>
-                                </div>
-                              ))
-                            ) : (
-                              <span className="text-slate-400">No history logged yet.</span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
+                      ))}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* SECTION 10: SUPPLIERS & PURCHASES */}
-      {activeTab === 'suppliers' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-          <h3 className="font-bold text-base text-[#172B35]">Approved Medicine Distributors & Suppliers</h3>
-          <div className="divide-y divide-slate-100 text-xs">
-            {[
-              { name: 'Mianwali Pharma Distributors', ntn: 'NTN-894102-1', contact: '+92 459 231450', terms: 'Credit 30 Days' },
-              { name: 'Punjab Drug Agency (GSK Agent)', ntn: 'NTN-120944-8', contact: '+92 42 35501100', terms: 'Advance Cheque' },
-              { name: 'Getz & Searle Regional Depot', ntn: 'NTN-998124-3', contact: '+92 459 240019', terms: 'Net 15 Days' }
-            ].map((sup, idx) => (
-              <div key={idx} className="py-3 flex justify-between items-center">
-                <div>
-                  <h4 className="font-bold text-[#172B35]">{sup.name}</h4>
-                  <span className="text-[#718096]">{sup.ntn} • {sup.contact}</span>
                 </div>
-                <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
-                  {sup.terms}
-                </span>
-              </div>
-            ))}
+              </>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
-      {activeTab === 'purchases' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4">
-          <h3 className="font-bold text-base text-[#172B35]">Purchase Invoices & Inward Shipments</h3>
-          <div className="divide-y divide-slate-100 text-xs">
-            {[
-              { inv: 'PINV-2026-441', supplier: 'Mianwali Pharma Distributors', date: '2026-11-01', amount: 145000, status: 'Verified & Stock Added' },
-              { inv: 'PINV-2026-398', supplier: 'Punjab Drug Agency', date: '2026-10-24', amount: 98000, status: 'Paid in Full' }
-            ].map((p, idx) => (
-              <div key={idx} className="py-3 flex justify-between items-center">
-                <div>
-                  <h4 className="font-bold text-[#172B35]">{p.inv} — {p.supplier}</h4>
-                  <span className="text-[#718096]">Date: {p.date} • {p.status}</span>
-                </div>
-                <span className="font-bold text-sm text-[#172B35]">Rs {p.amount.toLocaleString()}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 11: EXPENSES & REPORTS */}
-      {activeTab === 'expenses' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-4 max-w-2xl">
-          <h3 className="font-bold text-base text-[#172B35]">Operational Expenses Logging</h3>
-          <div className="space-y-3 text-xs">
-            {[
-              { category: 'Rent', description: 'Monthly Pharmacy Shop Lease', amount: 45000, date: '2026-11-01' },
-              { category: 'Electricity', description: 'WAPDA Commercial Bill & Refrigerator Backup', amount: 28500, date: '2026-11-02' },
-              { category: 'Salaries', description: 'Staff Cashier Salary (Ali)', amount: 35000, date: '2026-11-01' }
-            ].map((e, idx) => (
-              <div key={idx} className="p-3 rounded-xl border border-slate-100 flex justify-between items-center bg-[#F7FAF9]">
-                <div>
-                  <span className="font-bold text-[#172B35]">{e.description}</span>
-                  <span className="text-[10px] text-[#718096] block">{e.category} • {e.date}</span>
-                </div>
-                <span className="font-bold text-rose-600">Rs {e.amount.toLocaleString()}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'reports' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-bold text-base text-[#172B35]">Profit & Loss Financial Statement</h3>
-              <p className="text-xs text-[#718096]">Restricted exclusively to Pharmacy Owner</p>
-            </div>
-            <button onClick={() => alert('Exporting P&L report...')} className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-[#172B35] hover:bg-slate-50">
-              Download CSV Statement
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="text-[10px] uppercase font-bold text-[#718096]">Monthly Gross Revenue</span>
-              <div className="text-xl font-black text-[#172B35]">Rs 1,248,500</div>
-            </div>
-            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200">
-              <span className="text-[10px] uppercase font-bold text-rose-700">Cost of Goods & Expenses</span>
-              <div className="text-xl font-black text-rose-800">Rs 1,028,000</div>
-            </div>
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-              <span className="text-[10px] uppercase font-bold text-emerald-700">Estimated Net Profit</span>
-              <div className="text-xl font-black text-emerald-800">Rs 220,500</div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SECTION 12: EMPLOYEES & RBAC (Connected to Live API) */}
-      {activeTab === 'staff' && (
-        <EmployeeManagement />
-      )}
-
-      {/* SECTION 13: STORE PROFILE (Connected to Live API) */}
-      {activeTab === 'profile' && (
-        <MyPharmacyProfile />
-      )}
-
-      {/* SECTION 14: SUBSCRIPTION & BILLING */}
-      {activeTab === 'subscription' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-6 space-y-5 max-w-2xl">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="font-bold text-base text-[#172B35]">DispensaryCare SaaS Subscription</h3>
-            <p className="text-xs text-[#718096]">Pharmacy Management ERP Plan & Support Tier</p>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-[#F7FAF9] border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-[#159B72] uppercase">Active Plan</span>
-                <h4 className="text-lg font-black text-[#172B35]">Professional Chemist SaaS</h4>
-              </div>
-              <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-3 py-1 rounded-full">
-                Active Tier
-              </span>
-            </div>
-
-            <p className="text-xs text-[#718096]">
-              Includes FEFO batch inventory, unlimited counter POS billing, 5 employee RBAC accounts, and live marketplace listing.
-            </p>
-
-            <div className="pt-2 text-xs text-[#718096] flex justify-between border-t border-slate-200/60">
-              <span>Next Renewal Date: <strong>December 01, 2026</strong></span>
-              <span>Billing Cycle: <strong>Monthly (Rs 5,000 / mo)</strong></span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* POS THERMAL RECEIPT MODAL */}
-      {posReceiptModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-3 shadow-2xl font-mono text-xs border border-slate-200">
-            <div className="text-center space-y-1 border-b border-dashed border-slate-300 pb-3">
-              <div className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold mb-1">
-                Cash Paid & Completed
-              </div>
-              <h3 className="font-bold text-sm uppercase text-[#172B35]">{user?.pharmacy?.name || 'Shaheen Chemist'}</h3>
-              <p className="text-[10px] text-slate-500">DHQ Road, Mianwali • Lic: {user?.pharmacy?.license_number || 'REG-PHARM-2026'}</p>
-              <div className="text-[10px] text-slate-400">Cash Sale Receipt #{lastCompletedSale?.invoiceNumber || `POS-${Date.now().toString().slice(-4)}`}</div>
-              <div className="text-[10px] text-slate-400">{lastCompletedSale?.date || new Date().toLocaleString()}</div>
-              <div className="text-[10px] text-slate-500 font-sans font-medium">Cashier: {lastCompletedSale?.cashier || user?.username || 'Staff'}</div>
-            </div>
-
-            <div className="space-y-1.5 text-[11px] py-2 border-b border-dashed border-slate-300 max-h-48 overflow-y-auto">
-              {(lastCompletedSale?.items || posCart).map((item: any) => (
-                <div key={item.id} className="flex justify-between items-center">
-                  <span className="truncate pr-2">{item.qty}x {item.name}</span>
-                  <span className="shrink-0 font-semibold">Rs {item.price * item.qty}</span>
+        {/* 3. ORDERS */}
+        {activeTab === 'orders' && (
+          <div className="space-y-4">
+            <h1 className="text-2xl font-bold">Marketplace Orders</h1>
+            <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100">
+              {orders.length === 0 ? (
+                <p className="p-8 text-center text-sm text-[#718096]">No marketplace orders yet.</p>
+              ) : orders.map((o) => (
+                <div key={o.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-sm">Order #{o.order_number || o.id} · Rs. {o.total_amount}</p>
+                    <p className="text-xs text-[#718096]">{o.customer_name || o.customer_email} · {o.fulfillment_type} · Status: <strong>{o.status}</strong></p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED'].map((st) => (
+                      <button key={st} onClick={() => updateOrderStatus(o.id, st)} className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs hover:bg-[#F0FDF8]">{st.replace(/_/g, ' ')}</button>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
+          </div>
+        )}
 
-            <div className="space-y-1 text-[11px] pt-1">
-              <div className="flex justify-between">
-                <span>Subtotal:</span>
-                <span>Rs {lastCompletedSale?.subtotal ?? posSubtotal}</span>
-              </div>
-              <div className="flex justify-between text-emerald-700">
-                <span>Discount:</span>
-                <span>-Rs {lastCompletedSale?.discount ?? discountAmount}</span>
-              </div>
-              <div className="flex justify-between font-bold text-xs pt-1 border-t border-slate-200 text-[#172B35]">
-                <span>Total Paid:</span>
-                <span>Rs {lastCompletedSale?.total ?? posTotal}</span>
-              </div>
-              <div className="flex justify-between text-slate-500">
-                <span>Cash Tendered:</span>
-                <span>Rs {lastCompletedSale?.tendered ?? cashTendered}</span>
-              </div>
-              <div className="flex justify-between font-bold text-emerald-700">
-                <span>Change Due:</span>
-                <span>Rs {lastCompletedSale?.change ?? changeDue}</span>
+        {/* 4. INVENTORY */}
+        {activeTab === 'inventory' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-2xl font-bold">Inventory Management</h1>
+              <div className="flex flex-wrap gap-2">
+                {(['medicines', 'batches', 'purchases', 'expiry', 'low_stock', 'suppliers'] as InventorySubTab[]).map((st) => (
+                  <button key={st} onClick={() => setInvSubTab(st)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize ${invSubTab === st ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-200'}`}>{st.replace('_', ' ')}</button>
+                ))}
+                <button onClick={() => downloadCsv(invSubTab === 'batches' ? 'batches' : invSubTab === 'suppliers' ? 'suppliers' : invSubTab === 'purchases' ? 'purchases' : 'inventory')} className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold flex items-center gap-1"><Download className="w-3.5 h-3.5" /> CSV</button>
               </div>
             </div>
 
-            <div className="text-center text-[10px] text-slate-400 pt-2 border-t border-dashed border-slate-300">
-              DispensaryCare Multi-Tenant PMS • Verified Counter POS
-            </div>
+            {invSubTab === 'medicines' && (
+              <div className="space-y-4">
+                <button onClick={() => setShowAddMed(!showAddMed)} className="px-4 py-2 rounded-xl bg-[#159B72] text-white text-sm font-semibold flex items-center gap-1.5"><Plus className="w-4 h-4" /> Add Medicine</button>
+                {showAddMed && (
+                  <form onSubmit={createMedicine} className="bg-white rounded-2xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <input required value={newMed.name} onChange={(e) => setNewMed({ ...newMed, name: e.target.value })} placeholder="Medicine Name *" className="px-3 py-2 rounded-xl border" />
+                    <input required value={newMed.generic_name} onChange={(e) => setNewMed({ ...newMed, generic_name: e.target.value })} placeholder="Generic Name *" className="px-3 py-2 rounded-xl border" />
+                    <input value={newMed.barcode} onChange={(e) => setNewMed({ ...newMed, barcode: e.target.value })} placeholder="Barcode (optional)" className="px-3 py-2 rounded-xl border" />
+                    <input value={newMed.strength_value} onChange={(e) => setNewMed({ ...newMed, strength_value: e.target.value })} placeholder="Strength Value (optional)" className="px-3 py-2 rounded-xl border" />
+                    <select value={newMed.strength_unit} onChange={(e) => setNewMed({ ...newMed, strength_unit: e.target.value })} className="px-3 py-2 rounded-xl border">
+                      {['', 'mg', 'mcg', 'g', 'ml', 'L', 'IU', '%', 'mmol'].map((u) => <option key={u} value={u}>{u || 'No Unit'}</option>)}
+                    </select>
+                    <input value={newMed.sale_unit_single} onChange={(e) => setNewMed({ ...newMed, sale_unit_single: e.target.value })} placeholder="1x1 Unit (e.g. Tablet)" className="px-3 py-2 rounded-xl border" />
+                    <input type="number" value={newMed.price_single} onChange={(e) => setNewMed({ ...newMed, price_single: e.target.value })} placeholder="1x1 Price (optional)" className="px-3 py-2 rounded-xl border" />
+                    <input value={newMed.sale_unit_pack} onChange={(e) => setNewMed({ ...newMed, sale_unit_pack: e.target.value })} placeholder="1xN Pack Unit (e.g. Strip)" className="px-3 py-2 rounded-xl border" />
+                    <input type="number" value={newMed.price_pack} onChange={(e) => setNewMed({ ...newMed, price_pack: e.target.value })} placeholder="1xN Price (optional)" className="px-3 py-2 rounded-xl border" />
+                    <button type="submit" className="sm:col-span-3 py-2.5 rounded-xl bg-[#159B72] text-white font-semibold">Save Medicine</button>
+                  </form>
+                )}
 
-            <div className="flex gap-2 pt-2 font-sans">
-              <button
-                onClick={() => window.print()}
-                className="flex-1 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#172B35] font-bold text-xs flex items-center justify-center gap-1.5 transition"
-              >
-                <Printer className="w-3.5 h-3.5 text-slate-600" />
-                Print
-              </button>
-              <button
-                onClick={() => { setPosReceiptModal(false); setPosCart([]); setCashTendered(0); }}
-                className="flex-1 py-2 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white font-bold text-xs transition text-center"
-              >
-                New Sale
-              </button>
+                <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100">
+                  {medicines.map((m) => (
+                    <div key={m.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+                      <div>
+                        <p className="font-bold">{m.name} {m.strength ? `(${m.strength})` : ''}</p>
+                        <p className="text-xs text-[#718096]">{m.generic_name} · Stock: {m.total_available_stock ?? 0} · 1×1: {m.price_single ? `Rs.${m.price_single}` : 'N/A'} · 1×N: {m.price_pack ? `Rs.${m.price_pack}` : 'N/A'}</p>
+                      </div>
+                      <button onClick={() => toggleOnlinePrice(m)} className={`px-3 py-1 rounded-lg text-xs font-semibold ${m.show_price_online !== false ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                        {m.show_price_online !== false ? 'Online Price: Visible' : 'Online Price: Hidden'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {invSubTab === 'suppliers' && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
+                <form onSubmit={createSupplier} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                  <input required value={newSupplier.name} onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })} placeholder="Supplier Name *" className="px-3 py-2 rounded-xl border" />
+                  <input value={newSupplier.phone} onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })} placeholder="Phone" className="px-3 py-2 rounded-xl border" />
+                  <input value={newSupplier.license_number} onChange={(e) => setNewSupplier({ ...newSupplier, license_number: e.target.value })} placeholder="License #" className="px-3 py-2 rounded-xl border" />
+                  <button type="submit" className="px-3 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Add Supplier</button>
+                </form>
+                <div className="divide-y divide-slate-100 text-sm">
+                  {suppliers.map((s) => <div key={s.id} className="py-2 flex justify-between"><span>{s.name}</span><span className="text-xs text-[#718096]">{s.phone} · {s.license_number}</span></div>)}
+                </div>
+              </div>
+            )}
+
+            {invSubTab === 'purchases' && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
+                <form onSubmit={createPurchase} className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <select value={newPurchase.supplier_id} onChange={(e) => setNewPurchase({ ...newPurchase, supplier_id: e.target.value })} className="px-3 py-2 rounded-xl border">
+                    <option value="">Direct / Walk-in</option>
+                    {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <select required value={newPurchase.medicine_id} onChange={(e) => setNewPurchase({ ...newPurchase, medicine_id: e.target.value })} className="px-3 py-2 rounded-xl border">
+                    <option value="">Select Medicine *</option>
+                    {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+                  <input required value={newPurchase.batch_number} onChange={(e) => setNewPurchase({ ...newPurchase, batch_number: e.target.value })} placeholder="Batch # *" className="px-3 py-2 rounded-xl border" />
+                  <input required type="date" value={newPurchase.expiry_date} onChange={(e) => setNewPurchase({ ...newPurchase, expiry_date: e.target.value })} className="px-3 py-2 rounded-xl border" />
+                  <input required type="number" value={newPurchase.quantity} onChange={(e) => setNewPurchase({ ...newPurchase, quantity: e.target.value })} placeholder="Qty *" className="px-3 py-2 rounded-xl border" />
+                  <input required type="number" value={newPurchase.purchase_price} onChange={(e) => setNewPurchase({ ...newPurchase, purchase_price: e.target.value })} placeholder="Cost Price *" className="px-3 py-2 rounded-xl border" />
+                  <input required type="number" value={newPurchase.selling_price} onChange={(e) => setNewPurchase({ ...newPurchase, selling_price: e.target.value })} placeholder="Sell Price *" className="px-3 py-2 rounded-xl border" />
+                  <button type="submit" className="px-3 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Record Purchase</button>
+                </form>
+                <div className="divide-y divide-slate-100 text-xs">
+                  {purchases.map((p) => <div key={p.id} className="py-2 flex justify-between"><span>{p.supplier_name} · {p.purchase_date}</span><span className="font-bold">Rs. {p.total_amount}</span></div>)}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 5. STAFF & ACCESS */}
+        {activeTab === 'staff' && (
+          <div className="space-y-6">
+            <h1 className="text-2xl font-bold">Staff & Access Control</h1>
+            {isOwner && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <form onSubmit={createEmployee} className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3 text-xs">
+                  <h2 className="font-bold text-base">Create Employee Account</h2>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input required value={newEmp.first_name} onChange={(e) => setNewEmp({ ...newEmp, first_name: e.target.value })} placeholder="First Name *" className="px-3 py-2 rounded-xl border" />
+                    <input required value={newEmp.last_name} onChange={(e) => setNewEmp({ ...newEmp, last_name: e.target.value })} placeholder="Last Name *" className="px-3 py-2 rounded-xl border" />
+                    <input required type="email" value={newEmp.email} onChange={(e) => setNewEmp({ ...newEmp, email: e.target.value })} placeholder="Email *" className="px-3 py-2 rounded-xl border" />
+                    <input required type="password" value={newEmp.password} onChange={(e) => setNewEmp({ ...newEmp, password: e.target.value })} placeholder="Password *" className="px-3 py-2 rounded-xl border" />
+                  </div>
+                  <select value={newEmp.role_id} onChange={(e) => setNewEmp({ ...newEmp, role_id: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
+                    <option value="">Select Role</option>
+                    {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  </select>
+                  <button type="submit" className="w-full py-2.5 rounded-xl bg-[#159B72] text-white font-semibold">Create Employee</button>
+                </form>
+
+                <form onSubmit={createRole} className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3 text-xs">
+                  <h2 className="font-bold text-base">Create Custom Role</h2>
+                  <input required value={newRole.name} onChange={(e) => setNewRole({ ...newRole, name: e.target.value })} placeholder="Role Name *" className="w-full px-3 py-2 rounded-xl border" />
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['can_process_sales', 'can_apply_discounts', 'can_process_returns', 'can_approve_restock', 'can_manage_inventory', 'can_manage_orders', 'can_view_reports', 'can_export_reports', 'can_manage_suppliers', 'can_manage_purchases'] as const).map((perm) => (
+                      <label key={perm} className="flex items-center gap-2">
+                        <input type="checkbox" checked={newRole[perm]} onChange={(e) => setNewRole({ ...newRole, [perm]: e.target.checked })} />
+                        <span className="capitalize">{perm.replace('can_', '').replace(/_/g, ' ')}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <button type="submit" className="w-full py-2.5 rounded-xl bg-[#12A89A] text-white font-semibold">Save Custom Role</button>
+                </form>
+              </div>
+            )}
+
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 divide-y divide-slate-100 text-sm">
+              {employees.map((emp) => (
+                <div key={emp.id} className="py-3 flex justify-between items-center">
+                  <div>
+                    <p className="font-bold">{emp.first_name} {emp.last_name} ({emp.email})</p>
+                    <p className="text-xs text-[#718096]">Role: {emp.role_name || emp.role?.name || 'Staff'} · Status: {emp.is_active ? 'Active' : 'Inactive'}</p>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* STOCK IN MODAL */}
-      {stockInModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="font-bold text-base text-[#172B35]">Add New Stock Batch</h3>
-            <form onSubmit={handleStockInSubmit} className="space-y-3 text-xs">
-              <input
-                type="text"
-                placeholder="Medicine Brand Name"
-                required
-                value={newBatchName}
-                onChange={(e) => setNewBatchName(e.target.value)}
-                className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-              />
-              <input
-                type="text"
-                placeholder="Batch Number"
-                required
-                value={newBatchNum}
-                onChange={(e) => setNewBatchNum(e.target.value)}
-                className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-              />
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="number"
-                  placeholder="Quantity"
-                  required
-                  value={newBatchQty}
-                  onChange={(e) => setNewBatchQty(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-                />
-                <input
-                  type="number"
-                  placeholder="Cost"
-                  required
-                  value={newBatchCost}
-                  onChange={(e) => setNewBatchCost(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-                />
-                <input
-                  type="number"
-                  placeholder="Price"
-                  required
-                  value={newBatchPrice}
-                  onChange={(e) => setNewBatchPrice(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-                />
-              </div>
-              <input
-                type="date"
-                required
-                value={newBatchExp}
-                onChange={(e) => setNewBatchExp(e.target.value)}
-                className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl"
-              />
-              <div className="flex space-x-2 pt-2">
-                <button type="button" onClick={() => setStockInModal(false)} className="w-1/2 py-2 border rounded-xl">Cancel</button>
-                <button type="submit" className="w-1/2 py-2 bg-[#159B72] text-white font-bold rounded-xl">Add Batch</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
+        {/* 6. SETTINGS */}
+        {activeTab === 'settings' && pharmacy && (
+          <form onSubmit={saveSettings} className="max-w-3xl bg-white rounded-2xl border border-slate-200/80 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h1 className="text-2xl font-bold">Store Settings</h1>
+              <span className="px-3 py-1 rounded-full bg-[#F0FDF8] text-[#087653] text-xs font-semibold flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" /> License: {pharmacy.license_number} ({pharmacy.verification_status})
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div><label className="text-xs text-[#718096]">Pharmacy Name</label><input value={pharmacy.name || ''} onChange={(e) => setPharmacy({ ...pharmacy, name: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="text-xs text-[#718096]">Phone</label><input value={pharmacy.phone || ''} onChange={(e) => setPharmacy({ ...pharmacy, phone: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="text-xs text-[#718096]">Opening Time</label><input type="time" value={pharmacy.opening_time || '08:00:00'} onChange={(e) => setPharmacy({ ...pharmacy, opening_time: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="text-xs text-[#718096]">Closing Time</label><input type="time" value={pharmacy.closing_time || '23:00:00'} onChange={(e) => setPharmacy({ ...pharmacy, closing_time: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="text-xs text-[#718096]">Bill Prefix</label><input value={pharmacy.bill_prefix || 'BILL'} onChange={(e) => setPharmacy({ ...pharmacy, bill_prefix: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+              <div><label className="text-xs text-[#718096]">Receipt Footer</label><input value={pharmacy.receipt_footer || ''} onChange={(e) => setPharmacy({ ...pharmacy, receipt_footer: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={pharmacy.default_show_price_online ?? true} onChange={(e) => setPharmacy({ ...pharmacy, default_show_price_online: e.target.checked })} />
+              Show medicine prices online by default
+            </label>
+            <button disabled={settingsSaving} type="submit" className="px-6 py-2.5 rounded-xl bg-[#159B72] text-white font-semibold hover:bg-[#087653]">
+              {settingsSaving ? 'Saving...' : 'Save Settings'}
+            </button>
+          </form>
+        )}
+      </main>
     </div>
   );
 };
+
+export default PharmacyOwnerPortal;

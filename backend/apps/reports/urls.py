@@ -1,6 +1,7 @@
 from django.urls import path
-
-app_name = 'reports'
+from . import views
 
 urlpatterns = [
+    path('overview/', views.overview_analytics, name='reports-overview'),
+    path('export/', views.export_report_csv, name='reports-export'),
 ]
