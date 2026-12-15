@@ -120,7 +120,9 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
 
   const displayedPharmacies = pharmacies.filter((p) => {
     if (openStatusFilter === 'ALL') return true;
-    const open = isPharmacyOpenNow(p.opening_time, p.closing_time);
+    const open = typeof (p as any).is_currently_open === 'boolean'
+      ? (p as any).is_currently_open
+      : isPharmacyOpenNow(p.opening_time, p.closing_time);
     return openStatusFilter === 'OPEN' ? open : !open;
   });
 

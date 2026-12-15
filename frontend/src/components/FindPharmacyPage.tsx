@@ -84,7 +84,9 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
 
   const filteredPharmacies = pharmacies.filter((p) => {
     if (openStatusFilter === 'ALL') return true;
-    const isOpen = isPharmacyOpenNow(p.opening_time, p.closing_time);
+    const isOpen = typeof (p as any).is_currently_open === 'boolean'
+      ? (p as any).is_currently_open
+      : isPharmacyOpenNow(p.opening_time, p.closing_time);
     return openStatusFilter === 'OPEN' ? isOpen : !isOpen;
   });
 

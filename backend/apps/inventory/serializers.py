@@ -171,7 +171,9 @@ class PublicMedicineSerializer(serializers.ModelSerializer):
         return getattr(obj, 'distance_km', None)
 
     def _active_batches(self, obj):
-        return [b for b in obj.batches.all() if b.is_active]
+        from django.utils import timezone
+        today = timezone.localdate()
+        return [b for b in obj.batches.all() if b.is_active and b.available_stock > 0 and b.expiry_date >= today]
 
     def get_total_available_stock(self, obj):
         return sum(b.available_stock for b in self._active_batches(obj))

@@ -77,13 +77,15 @@ class PharmacyPublicSerializer(serializers.ModelSerializer):
     """
     distance_km = serializers.FloatField(read_only=True, required=False, allow_null=True)
     distance_text = serializers.SerializerMethodField()
+    is_currently_open = serializers.ReadOnlyField()
 
     class Meta:
         model = Pharmacy
         fields = [
             'id', 'name', 'license_number', 'phone_number', 'email', 'address', 'city', 'area',
             'latitude', 'longitude', 'opening_time', 'closing_time',
-            'is_active', 'is_verified', 'distance_km', 'distance_text'
+            'is_active', 'is_verified', 'is_currently_open', 'is_manually_open',
+            'distance_km', 'distance_text'
         ]
 
     def get_distance_text(self, obj):
