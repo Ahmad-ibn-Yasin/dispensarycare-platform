@@ -17,6 +17,8 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 
   // Pharmacy & Settings state
   const [pharmacy, setPharmacy] = useState<any>(null);
+  const [pharmacyLoading, setPharmacyLoading] = useState(true);
+  const [statusUpdating, setStatusUpdating] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
 
@@ -83,10 +85,15 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   });
 
   const loadPharmacy = async () => {
+    setPharmacyLoading(true);
     try {
       const res = await apiClient.get('/pharmacies/my-pharmacy/');
       setPharmacy(res.data);
-    } catch { /* ignore */ }
+    } catch {
+      showToast('Failed to load store status.', 'error');
+    } finally {
+      setPharmacyLoading(false);
+    }
   };
 
   const loadMedicines = async () => {
@@ -401,54 +408,73 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
       {/* Main Content */}
       <div className="space-y-6">
         {/* Live Pharmacy Availability Toggle */}
-        {pharmacy && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <span className={`w-2.5 h-2.5 rounded-full ${(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-              <span className="text-sm font-bold text-[#172B35]">
-                Store Status: {(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'OPEN' : 'CLOSED'}
-              </span>
-              {pharmacy.is_manually_open !== null && pharmacy.is_manually_open !== undefined && (
-                <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-[#718096]">Manual Override</span>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  const nextVal = !(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false));
-                  try {
-                    const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: nextVal });
-                    setPharmacy(res.data);
-                    showToast(`Pharmacy is now ${nextVal ? 'OPEN' : 'CLOSED'}.`);
-                  } catch { showToast('Failed to update availability.', 'error'); }
-                }}
-                className={`px-4 py-1.5 rounded-xl text-xs font-bold text-white transition ${
-                  (pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false))
-                    ? 'bg-[#159B72] hover:bg-[#087653]'
-                    : 'bg-rose-600 hover:bg-rose-700'
-                }`}
-              >
-                {(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'ON (Open) — Click to Close' : 'OFF (Closed) — Click to Open'}
-              </button>
-              {pharmacy.is_manually_open !== null && pharmacy.is_manually_open !== undefined && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 px-4 py-3">
+          {pharmacyLoading || !pharmacy ? (
+            <span className="text-xs font-semibold text-[#718096]">Loading store status...</span>
+          ) : (
+            <>
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <span className={`w-2.5 h-2.5 rounded-full ${(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                  <span className={`text-sm font-bold ${(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    {(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'OPEN' : 'CLOSED'}
+                  </span>
+                  {pharmacy.is_manually_open !== null && pharmacy.is_manually_open !== undefined && (
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-[#718096]">Manual Override</span>
+                  )}
+                </div>
+                <span className="text-[11px] text-[#718096]">Saved live store availability</span>
+              </div>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={statusUpdating}
                   onClick={async () => {
+                    const nextVal = !(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false));
+                    setStatusUpdating(true);
                     try {
-                      const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: null, manual_reopen_at: null });
+                      const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: nextVal });
                       setPharmacy(res.data);
-                      showToast('Following scheduled opening hours.');
-                    } catch { showToast('Failed to reset override.', 'error'); }
+                      showToast(`Pharmacy is now ${nextVal ? 'OPEN' : 'CLOSED'}.`);
+                    } catch {
+                      showToast('Failed to update availability.', 'error');
+                    } finally {
+                      setStatusUpdating(false);
+                    }
                   }}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                  className={`px-4 py-1.5 rounded-xl text-xs font-bold text-white transition disabled:opacity-50 ${
+                    (pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false))
+                      ? 'bg-[#159B72] hover:bg-[#087653]'
+                      : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
                 >
-                  Follow Schedule
+                  {statusUpdating ? 'Updating...' : (pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'ON (Open)' : 'OFF (Closed)'}
                 </button>
-              )}
-            </div>
-          </div>
-        )}
+                {pharmacy.is_manually_open !== null && pharmacy.is_manually_open !== undefined && (
+                  <button
+                    type="button"
+                    disabled={statusUpdating}
+                    onClick={async () => {
+                      setStatusUpdating(true);
+                      try {
+                        const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: null, manual_reopen_at: null });
+                        setPharmacy(res.data);
+                        showToast('Following scheduled opening hours.');
+                      } catch {
+                        showToast('Failed to reset override.', 'error');
+                      } finally {
+                        setStatusUpdating(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Follow Schedule
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
 
         {/* 1. BILLING (DEFAULT) */}
         {activeTab === 'billing' && (
