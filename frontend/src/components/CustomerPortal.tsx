@@ -632,8 +632,9 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {liveCatalog.map((med: any) => {
-                  const unitPrice = Number(med.selling_price || 0);
-                  const inStock = Number(med.available_stock || 0) > 0 && unitPrice > 0;
+                  const unitPrice = Number(med.price_single ?? med.min_price ?? med.selling_price ?? 0);
+                  const availStock = Number(med.total_available_stock ?? med.available_stock ?? 0);
+                  const inStock = availStock > 0;
                   const mappedItem: MedicineItem = {
                     id: med.id,
                     name: med.name,
@@ -651,8 +652,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                         city: med.pharmacy_city || '',
                         price: unitPrice,
                         discounted_price: undefined,
-                        in_stock: Number(med.available_stock || 0) > 0,
-                        available_units: Number(med.available_stock || 0),
+                        in_stock: inStock,
+                        available_units: availStock,
                         batch_number: med.nearest_batch_number || 'LIVE',
                         expiry_date: '',
                       },
