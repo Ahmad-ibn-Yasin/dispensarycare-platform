@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from accounts.models import AuditLog
 from inventory.models import Medicine, MedicineBatch, StockMovement
 from pharmacies.models import Pharmacy, PharmacyEmployee
-from .models import Bill, BillItem, BillReturn, BillReturnItem
+from .models import Bill, BillItem, BillReturn, BillReturnItem, PrintQueueItem
 
 
 def _resolve_pharmacy_and_perms(user):
@@ -251,8 +251,100 @@ def bills_list_create(request):
             target_id=str(bill.id),
             details={'bill_number': bill.bill_number, 'total_amount': float(bill.total_amount), 'payment_method': bill.payment_method},
         )
+        PrintQueueItem.objects.get_or_create(
+            pharmacy=pharmacy,
+            bill=bill,
+            defaults={'added_by': request.user, 'status': 'QUEUED'},
+        )
 
     return Response(_serialize_bill(bill), status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def bill_detail_edit(request, bill_id):
+    pharmacy, perms = _resolve_pharmacy_and_perms(request.user)
+    if not pharmacy or not _has_perm(perms, 'can_process_sales'):
+        return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
+
+    bill = Bill.objects.filter(id=bill_id, pharmacy=pharmacy).first()
+    if not bill:
+        return Response({'detail': 'Bill record not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    if timezone.localtime(bill.created_at).date() != timezone.localdate():
+        return Response(
+            {'detail': 'Bills can only be edited on the same calendar day they were created. Use a return or adjustment instead.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    old_data = {
+        'customer_name': bill.customer_name,
+        'customer_phone': bill.customer_phone,
+        'payment_method': bill.payment_method,
+        'payment_reference': bill.payment_reference,
+        'notes': bill.notes,
+    }
+    for field in ('customer_name', 'customer_phone', 'payment_method', 'payment_reference', 'notes'):
+        if field in request.data:
+            setattr(bill, field, (request.data.get(field) or '').strip())
+    bill.save()
+
+    AuditLog.objects.create(
+        user=request.user,
+        action='POS_BILL_EDITED',
+        target_model='Bill',
+        target_id=str(bill.id),
+        details={'bill_number': bill.bill_number, 'before': old_data},
+    )
+    return Response(_serialize_bill(bill))
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def print_queue_list_create(request):
+    pharmacy, _ = _resolve_pharmacy_and_perms(request.user)
+    if not pharmacy:
+        return Response({'detail': 'Pharmacy access required.'}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == 'GET':
+        qs = PrintQueueItem.objects.filter(pharmacy=pharmacy).select_related('bill', 'added_by').prefetch_related('bill__items')[:100]
+        return Response([
+            {
+                'id': q.id,
+                'bill_id': q.bill_id,
+                'bill_number': q.bill.bill_number,
+                'status': q.status,
+                'added_at': q.added_at.isoformat(),
+                'printed_at': q.printed_at.isoformat() if q.printed_at else None,
+                'bill': _serialize_bill(q.bill),
+            }
+            for q in qs
+        ])
+
+    bill_id = request.data.get('bill_id')
+    bill = Bill.objects.filter(id=bill_id, pharmacy=pharmacy).first()
+    if not bill:
+        return Response({'detail': 'Bill record not found.'}, status=status.HTTP_404_NOT_FOUND)
+    q, _ = PrintQueueItem.objects.get_or_create(pharmacy=pharmacy, bill=bill, defaults={'added_by': request.user, 'status': 'QUEUED'})
+    return Response({'id': q.id, 'bill_number': bill.bill_number, 'status': q.status}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def print_queue_item_action(request, queue_id):
+    pharmacy, _ = _resolve_pharmacy_and_perms(request.user)
+    if not pharmacy:
+        return Response({'detail': 'Pharmacy access required.'}, status=status.HTTP_403_FORBIDDEN)
+    q = PrintQueueItem.objects.filter(id=queue_id, pharmacy=pharmacy).first()
+    if not q:
+        return Response({'detail': 'Queue item not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if request.method == 'DELETE':
+        q.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    q.status = 'PRINTED'
+    q.printed_at = timezone.now()
+    q.save(update_fields=['status', 'printed_at'])
+    return Response({'id': q.id, 'status': q.status})
 
 
 @api_view(['GET', 'POST'])

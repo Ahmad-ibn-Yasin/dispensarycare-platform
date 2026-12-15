@@ -8,6 +8,16 @@ import apiClient from '../api/client';
 
 type TabKey = 'billing' | 'overview' | 'orders' | 'inventory' | 'staff' | 'settings';
 type InventorySubTab = 'medicines' | 'batches' | 'purchases' | 'expiry' | 'low_stock' | 'suppliers';
+type BillingSubTab = 'queue_history' | 'returns';
+
+const formatDateTime12h = (iso?: string | null) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric',
+    hour: 'numeric', minute: '2-digit', hour12: true,
+  });
+};
 
 export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; currentSection?: string; onSelectSection?: (sec: any) => void }> = ({ currentSection }) => {
   const { user } = useAuth();
@@ -44,29 +54,29 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   const [returnCondition, setReturnCondition] = useState<'GOOD' | 'OPENED' | 'DAMAGED' | 'EXPIRED'>('GOOD');
   const [returnQtys, setReturnQtys] = useState<Record<number, number>>({});
   const [previewBill, setPreviewBill] = useState<any | null>(null);
-  const [printQueue, setPrintQueue] = useState<any[]>(() => {
-    try {
-      const saved = localStorage.getItem('dc_print_queue');
-      return saved ? JSON.parse(saved) : [];
-    } catch { return []; }
-  });
+  const [billingSubTab, setBillingSubTab] = useState<BillingSubTab>('queue_history');
+  const [printQueue, setPrintQueue] = useState<any[]>([]);
   const [editingMed, setEditingMed] = useState<any | null>(null);
 
-  const addBillToPrintQueue = (bill: any) => {
-    setPrintQueue((prev) => {
-      if (prev.some((q) => q.id === bill.id || q.bill_number === bill.bill_number)) return prev;
-      const next = [{ ...bill, queue_status: 'Queued' }, ...prev];
-      try { localStorage.setItem('dc_print_queue', JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
+  const loadPrintQueue = async () => {
+    try {
+      const res = await apiClient.get('/sales/print-queue/');
+      setPrintQueue(res.data || []);
+    } catch { /* ignore */ }
   };
 
-  const removeFromPrintQueue = (billId: number) => {
-    setPrintQueue((prev) => {
-      const next = prev.filter((q) => q.id !== billId);
-      try { localStorage.setItem('dc_print_queue', JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
+  const removeFromPrintQueue = async (queueId: number) => {
+    try {
+      await apiClient.delete(`/sales/print-queue/${queueId}/`);
+      loadPrintQueue();
+    } catch { showToast('Failed to remove from queue.', 'error'); }
+  };
+
+  const markQueuePrinted = async (queueId: number) => {
+    try {
+      await apiClient.post(`/sales/print-queue/${queueId}/`);
+      loadPrintQueue();
+    } catch { /* ignore */ }
   };
 
   // Overview state
@@ -187,6 +197,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
     loadPharmacy();
     loadMedicines();
     loadBillsAndReturns();
+    loadPrintQueue();
   }, []);
 
   useEffect(() => {
@@ -264,7 +275,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
         })),
       });
       setPreviewBill(res.data);
-      addBillToPrintQueue(res.data);
+      loadPrintQueue();
       setCart([]);
       setCustomerName('');
       setCustomerPhone('');
@@ -508,9 +519,20 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="text-2xl font-bold text-[#172B35]">Counter Billing</h1>
-              <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#F0FDF8] text-[#087653] border border-[#159B72]/20">
-                Print Queue: {printQueue.length}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => setBillingSubTab('queue_history')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${billingSubTab === 'queue_history' ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-200 text-[#172B35]'}`}
+                >
+                  Bill Queue / History ({printQueue.length})
+                </button>
+                <button
+                  onClick={() => setBillingSubTab('returns')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${billingSubTab === 'returns' ? 'bg-rose-600 text-white' : 'bg-white border border-rose-200 text-rose-700'}`}
+                >
+                  Medicine Returns ({returns.length})
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
@@ -652,11 +674,11 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   {printQueue.map((qb) => (
                     <div key={qb.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <span className="font-bold">{qb.bill_number}</span> · Rs. {qb.total_amount} · {new Date(qb.created_at).toLocaleString()} · <span className="text-[#087653] font-semibold">{qb.queue_status || 'Queued'}</span>
+                        <span className="font-bold">{qb.bill_number}</span> · Rs. {qb.bill?.total_amount ?? 0} · {formatDateTime12h(qb.added_at)} · <span className="text-[#087653] font-semibold">{qb.status}</span>
                       </div>
                       <div className="flex gap-1.5">
-                        <button onClick={() => setPreviewBill(qb)} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">View</button>
-                        <button onClick={() => { setPreviewBill(qb); setTimeout(() => window.print(), 150); }} className="px-2.5 py-1 rounded-lg bg-[#159B72] text-white font-semibold">Print Now</button>
+                        <button onClick={() => setPreviewBill(qb.bill)} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">View</button>
+                        <button onClick={() => { setPreviewBill(qb.bill); markQueuePrinted(qb.id); setTimeout(() => window.print(), 150); }} className="px-2.5 py-1 rounded-lg bg-[#159B72] text-white font-semibold">Print Now</button>
                         <button onClick={() => removeFromPrintQueue(qb.id)} className="px-2.5 py-1 rounded-lg text-rose-600 border border-rose-200 hover:bg-rose-50">Remove</button>
                       </div>
                     </div>
@@ -884,15 +906,14 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                       <tr>
                         <th className="p-3">#</th>
                         <th className="p-3">Medicine</th>
-                        <th className="p-3">Generic / Brand</th>
-                        <th className="p-3">Barcode</th>
+                        <th className="p-3">Formula</th>
                         <th className="p-3">Strength</th>
                         <th className="p-3">Stock</th>
                         <th className="p-3">Unit</th>
                         <th className="p-3">1×1 Price</th>
                         <th className="p-3">1×N Price</th>
                         <th className="p-3">N</th>
-                        <th className="p-3">Expiry / Batch</th>
+                        <th className="p-3">Expiry</th>
                         <th className="p-3">Online Price</th>
                         <th className="p-3">Status</th>
                         <th className="p-3">Actions</th>
@@ -907,15 +928,14 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                           <tr key={m.id} className="hover:bg-[#F0FDF8]/50">
                             <td className="p-3 text-[#718096]">{idx + 1}</td>
                             <td className="p-3 font-bold text-[#172B35]">{m.name}</td>
-                            <td className="p-3 text-[#718096]">{m.generic_name}{m.brand ? ` / ${m.brand}` : ''}</td>
-                            <td className="p-3">{m.barcode || '—'}</td>
+                            <td className="p-3 text-[#718096]">{m.generic_name || '—'}</td>
                             <td className="p-3">{m.strength || '—'}</td>
                             <td className="p-3 font-bold">{avail}</td>
                             <td className="p-3">{m.stock_unit || 'Unit'}</td>
                             <td className="p-3">{m.price_single ? `Rs.${m.price_single}` : '—'}</td>
-                            <td className="p-3">{m.price_pack ? `Rs.${m.price_pack}` : '—'}</td>
+                            <td className="p-3">{m.price_pack ? `Rs.${m.price_pack} (1×${m.pack_size || 1})` : '—'}</td>
                             <td className="p-3">{m.pack_size || 1}</td>
-                            <td className="p-3">{firstBatch ? `${firstBatch.expiry_date} (${firstBatch.batch_number})` : '—'}</td>
+                            <td className="p-3">{firstBatch ? firstBatch.expiry_date : '—'}</td>
                             <td className="p-3 space-y-1">
                               <label className="flex items-center gap-1 cursor-pointer">
                                 <input type="checkbox" checked={m.show_price_single_online !== false} onChange={async () => { await apiClient.patch(`/inventory/medicines/${m.id}/`, { show_price_single_online: !(m.show_price_single_online !== false) }); loadMedicines(); }} />

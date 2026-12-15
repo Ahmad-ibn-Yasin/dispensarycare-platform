@@ -109,3 +109,23 @@ class BillReturnItem(models.Model):
 
     def __str__(self):
         return f"{self.bill_item.medicine_name} x{self.quantity} ({self.bill_return.return_number})"
+
+
+class PrintQueueItem(models.Model):
+    """Database-backed print queue synchronized across devices and pharmacy staff."""
+    STATUS_CHOICES = [
+        ('QUEUED', 'Queued'),
+        ('PRINTED', 'Printed'),
+    ]
+    pharmacy = models.ForeignKey('pharmacies.Pharmacy', on_delete=models.CASCADE, related_name='print_queue', db_index=True)
+    bill = models.OneToOneField(Bill, on_delete=models.CASCADE, related_name='print_queue_entry')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='QUEUED')
+    added_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    added_at = models.DateTimeField(auto_now_add=True)
+    printed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-added_at', '-id']
+
+    def __str__(self):
+        return f"Queue: {self.bill.bill_number} ({self.status})"
