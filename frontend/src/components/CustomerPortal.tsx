@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { CustomerMarketplace } from './CustomerMarketplace';
+import { FindPharmacyPage } from './FindPharmacyPage';
 import { 
   MOCK_MEDICINES, 
   INITIAL_CUSTOMER_ORDERS, 
@@ -172,7 +172,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
 
   // Nearby Pharmacies preview state for Home tab
   const [, setNearbyPreview] = useState<PharmacySummary[]>([]);
-  const [userLocationName, setUserLocationName] = useState<string>(user?.city || 'Mianwali');
+  const [, setUserLocationName] = useState<string>(user?.city || 'Mianwali');
 
   const fetchNearbyPreview = async () => {
     try {
@@ -468,12 +468,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
           </div>
 
           {homeMode === 'pharmacies' ? (
-            <CustomerMarketplace
-              onSelectPharmacy={(pharm) => {
-                setUserLocationName(pharm.city || userLocationName);
-                setHomeMode('medicines');
-              }}
-            />
+            <FindPharmacyPage onNavigate={() => setHomeMode('medicines')} />
           ) : (
           <div className="space-y-5">
             {/* Single Search-Focused Card */}
