@@ -571,15 +571,6 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                           >
                             {pSingle ? `+Rs ${Number(pSingle).toFixed(1)}` : `+ ${med.sale_unit_single || 'Unit'}`}
                           </button>
-                          {med.pack_size > 1 && (
-                            <button
-                              disabled={avail < med.pack_size}
-                              onClick={() => addToCart(med, 'pack')}
-                              className="px-3 py-1.5 rounded-lg bg-[#12A89A] text-white text-xs font-semibold hover:bg-[#087653] disabled:opacity-40"
-                            >
-                              {med.price_pack ? `+Rs ${Number(med.price_pack).toFixed(1)}` : `+ ${med.sale_unit_pack || 'Pack'}`}
-                            </button>
-                          )}
                         </div>
                       </div>
                     );
@@ -910,11 +901,9 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                         <th className="p-3">Strength</th>
                         <th className="p-3">Stock</th>
                         <th className="p-3">Unit</th>
-                        <th className="p-3">1×1 Price</th>
-                        <th className="p-3">1×N Price</th>
-                        <th className="p-3">N</th>
+                        <th className="p-3">Price per Item</th>
                         <th className="p-3">Expiry</th>
-                        <th className="p-3">Online Price</th>
+                        <th className="p-3">Show Price to Customer</th>
                         <th className="p-3">Status</th>
                         <th className="p-3">Actions</th>
                       </tr>
@@ -933,17 +922,11 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                             <td className="p-3 font-bold">{avail}</td>
                             <td className="p-3">{m.stock_unit || 'Unit'}</td>
                             <td className="p-3">{m.price_single ? `Rs.${m.price_single}` : '—'}</td>
-                            <td className="p-3">{m.price_pack ? `Rs.${m.price_pack} (1×${m.pack_size || 1})` : '—'}</td>
-                            <td className="p-3">{m.pack_size || 1}</td>
                             <td className="p-3">{firstBatch ? firstBatch.expiry_date : '—'}</td>
-                            <td className="p-3 space-y-1">
-                              <label className="flex items-center gap-1 cursor-pointer">
-                                <input type="checkbox" checked={m.show_price_single_online !== false} onChange={async () => { await apiClient.patch(`/inventory/medicines/${m.id}/`, { show_price_single_online: !(m.show_price_single_online !== false) }); loadMedicines(); }} />
-                                <span>1×1</span>
-                              </label>
-                              <label className="flex items-center gap-1 cursor-pointer">
-                                <input type="checkbox" checked={m.show_price_pack_online !== false} onChange={async () => { await apiClient.patch(`/inventory/medicines/${m.id}/`, { show_price_pack_online: !(m.show_price_pack_online !== false) }); loadMedicines(); }} />
-                                <span>1×N</span>
+                            <td className="p-3">
+                              <label className="flex items-center gap-1.5 cursor-pointer">
+                                <input type="checkbox" checked={m.show_price_online !== false} onChange={async () => { await apiClient.patch(`/inventory/medicines/${m.id}/`, { show_price_online: !(m.show_price_online !== false) }); loadMedicines(); }} />
+                                <span>{m.show_price_online !== false ? 'Visible' : 'Hidden'}</span>
                               </label>
                             </td>
                             <td className="p-3">

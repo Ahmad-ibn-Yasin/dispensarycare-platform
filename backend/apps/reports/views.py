@@ -181,8 +181,8 @@ def export_report_csv(request):
         for p in Purchase.objects.filter(pharmacy=pharmacy).select_related('supplier'):
             writer.writerow([p.invoice_number, p.supplier.name if p.supplier else '', p.purchase_date, p.total_amount])
     else:
-        writer.writerow(['Name', 'Generic Name', 'Brand', 'Form', 'Strength', 'Available Stock', 'Price 1x1', 'Price 1xN', 'Show Online'])
+        writer.writerow(['Name', 'Generic Name', 'Brand', 'Form', 'Strength', 'Available Stock', 'Price per Item', 'Show Online'])
         for m in Medicine.objects.filter(pharmacy=pharmacy, is_active=True).prefetch_related('batches'):
-            writer.writerow([m.name, m.generic_name, m.brand, m.form, m.strength, m.total_available_stock, m.price_single or '', m.price_pack or '', m.show_price_online])
+            writer.writerow([m.name, m.generic_name, m.brand, m.form, m.strength, m.total_available_stock, m.price_single or '', m.show_price_online])
 
     return response

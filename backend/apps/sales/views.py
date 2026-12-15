@@ -183,10 +183,8 @@ def bills_list_create(request):
                 transaction.set_rollback(True)
                 return Response({'detail': f'Medicine {med_id} not found in your pharmacy.'}, status=status.HTTP_404_NOT_FOUND)
 
-            unit_type = row.get('unit_type', 'single')
-            multiplier = med.pack_size if (unit_type == 'pack' and med.pack_size > 1) else 1
-            unit_deduction = qty * multiplier
-            sale_unit_label = (med.sale_unit_pack or 'Pack') if unit_type == 'pack' else (med.sale_unit_single or 'Unit')
+            unit_deduction = qty
+            sale_unit_label = med.sale_unit_single or 'Unit'
 
             batch_id = row.get('batch_id')
             if batch_id:
@@ -236,7 +234,7 @@ def bills_list_create(request):
                 quantity=qty,
                 unit_deduction=unit_deduction,
                 unit_price=unit_price,
-                purchase_cost=batch.purchase_price * multiplier,
+                purchase_cost=batch.purchase_price,
                 discount_amount=item_discount,
                 line_total=line_total,
             )
