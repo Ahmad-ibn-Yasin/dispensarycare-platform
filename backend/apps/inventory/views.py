@@ -99,7 +99,13 @@ class PublicMedicineCatalogView(APIView):
         elif prescription in ['false', '0', 'False']:
             qs = qs.filter(is_prescription_required=False)
 
-        medicines = list(qs.select_related('pharmacy', 'category').prefetch_related('batches'))
+        from django.utils import timezone
+        today = timezone.localdate()
+        all_medicines = list(qs.select_related('pharmacy', 'category').prefetch_related('batches'))
+        medicines = [
+            m for m in all_medicines
+            if sum(b.available_stock for b in m.batches.all() if b.is_active and b.available_stock > 0 and b.expiry_date >= today) > 0
+        ]
 
         lat_param = request.query_params.get('lat') or request.query_params.get('latitude')
         lng_param = request.query_params.get('lng') or request.query_params.get('longitude')

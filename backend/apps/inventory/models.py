@@ -70,6 +70,8 @@ class Medicine(models.Model):
     price_single = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, help_text="Optional 1x1 selling price")
     price_pack = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, help_text="Optional 1xN pack selling price")
     show_price_online = models.BooleanField(default=True, help_text="Show selling price to online customers")
+    show_price_single_online = models.BooleanField(default=True, help_text="Show 1x1 price to online customers")
+    show_price_pack_online = models.BooleanField(default=True, help_text="Show 1xN price to online customers")
     description = models.TextField(blank=True, default='')
     min_stock_alert = models.PositiveIntegerField(default=10, help_text="Threshold triggering Low Stock warnings")
     is_prescription_required = models.BooleanField(default=False, help_text="Requires valid doctor prescription")

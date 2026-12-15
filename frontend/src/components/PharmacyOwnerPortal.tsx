@@ -44,6 +44,30 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   const [returnCondition, setReturnCondition] = useState<'GOOD' | 'OPENED' | 'DAMAGED' | 'EXPIRED'>('GOOD');
   const [returnQtys, setReturnQtys] = useState<Record<number, number>>({});
   const [previewBill, setPreviewBill] = useState<any | null>(null);
+  const [printQueue, setPrintQueue] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem('dc_print_queue');
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
+  const [editingMed, setEditingMed] = useState<any | null>(null);
+
+  const addBillToPrintQueue = (bill: any) => {
+    setPrintQueue((prev) => {
+      if (prev.some((q) => q.id === bill.id || q.bill_number === bill.bill_number)) return prev;
+      const next = [{ ...bill, queue_status: 'Queued' }, ...prev];
+      try { localStorage.setItem('dc_print_queue', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const removeFromPrintQueue = (billId: number) => {
+    setPrintQueue((prev) => {
+      const next = prev.filter((q) => q.id !== billId);
+      try { localStorage.setItem('dc_print_queue', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
 
   // Overview state
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'year' | 'custom'>('month');
@@ -185,6 +209,11 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 
   const addToCart = (med: any, unitType: 'single' | 'pack' = 'single') => {
     const firstBatch = (med.batches || []).find((b: any) => b.is_active && b.available_stock > 0);
+    const avail = med.total_available_stock ?? firstBatch?.available_stock ?? 0;
+    if (avail <= 0) return showToast('Medicine is out of stock.', 'error');
+    const needed = unitType === 'pack' ? (med.pack_size || 1) : 1;
+    if (avail < needed) return showToast(`Requested quantity exceeds available stock (Available: ${avail}).`, 'error');
+
     const defaultPrice = unitType === 'pack'
       ? Number(med.price_pack ?? (Number(med.price_single ?? firstBatch?.selling_price ?? 0) * (med.pack_size || 1)))
       : Number(med.price_single ?? firstBatch?.selling_price ?? 0);
@@ -192,6 +221,10 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
     setCart((prev) => {
       const existing = prev.find((c) => c.medicine_id === med.id && c.unit_type === unitType);
       if (existing) {
+        if ((existing.quantity + 1) * needed > avail) {
+          showToast(`Requested quantity exceeds available stock (Available: ${avail}).`, 'error');
+          return prev;
+        }
         return prev.map((c) => c.medicine_id === med.id && c.unit_type === unitType ? { ...c, quantity: c.quantity + 1 } : c);
       }
       return [...prev, {
@@ -202,7 +235,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
         quantity: 1,
         unit_price: defaultPrice,
         discount_amount: 0,
-        available_stock: med.total_available_stock ?? firstBatch?.available_stock ?? 0,
+        available_stock: avail,
       }];
     });
   };
@@ -231,12 +264,13 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
         })),
       });
       setPreviewBill(res.data);
+      addBillToPrintQueue(res.data);
       setCart([]);
       setCustomerName('');
       setCustomerPhone('');
       setPaymentRef('');
       setBillDiscount('0');
-      showToast(`Bill ${res.data.bill_number} finalized!`);
+      showToast(`Bill ${res.data.bill_number} finalized and added to Print Queue!`);
       loadBillsAndReturns();
       loadMedicines();
     } catch (err: any) {
@@ -306,13 +340,6 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
     } catch (err: any) {
       showToast(err?.response?.data?.detail || 'Failed to add medicine.', 'error');
     }
-  };
-
-  const toggleOnlinePrice = async (med: any) => {
-    try {
-      await apiClient.patch(`/inventory/medicines/${med.id}/`, { show_price_online: !med.show_price_online });
-      loadMedicines();
-    } catch { showToast('Could not update price visibility.', 'error'); }
   };
 
   const createSupplier = async (e: React.FormEvent) => {
@@ -480,7 +507,10 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
         {activeTab === 'billing' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-2xl font-bold text-[#172B35]">Counter POS Billing</h1>
+              <h1 className="text-2xl font-bold text-[#172B35]">Counter Billing</h1>
+              <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#F0FDF8] text-[#087653] border border-[#159B72]/20">
+                Print Queue: {printQueue.length}
+              </span>
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
@@ -517,7 +547,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                             onClick={() => addToCart(med, 'single')}
                             className="px-3 py-1.5 rounded-lg bg-[#159B72] text-white text-xs font-semibold hover:bg-[#087653] disabled:opacity-40"
                           >
-                            + {med.sale_unit_single || 'Unit'} {pSingle ? `(Rs.${pSingle})` : ''}
+                            {pSingle ? `+Rs ${Number(pSingle).toFixed(1)}` : `+ ${med.sale_unit_single || 'Unit'}`}
                           </button>
                           {med.pack_size > 1 && (
                             <button
@@ -525,7 +555,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                               onClick={() => addToCart(med, 'pack')}
                               className="px-3 py-1.5 rounded-lg bg-[#12A89A] text-white text-xs font-semibold hover:bg-[#087653] disabled:opacity-40"
                             >
-                              + {med.sale_unit_pack || 'Pack'} {med.price_pack ? `(Rs.${med.price_pack})` : ''}
+                              {med.price_pack ? `+Rs ${Number(med.price_pack).toFixed(1)}` : `+ ${med.sale_unit_pack || 'Pack'}`}
                             </button>
                           )}
                         </div>
@@ -584,7 +614,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                 </div>
 
                 <button onClick={finalizeBill} className="w-full py-3 rounded-xl bg-[#159B72] text-white font-semibold hover:bg-[#087653] transition">
-                  Finalize & Print Bill
+                  Add to Print Queue
                 </button>
               </div>
             </div>
@@ -609,6 +639,29 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   ))}
                 </div>
                 <p className="text-right font-bold text-sm">Total Paid: Rs. {previewBill.total_amount}</p>
+              </div>
+            )}
+
+            {/* Print Queue */}
+            {printQueue.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-bold text-lg">Print Queue ({printQueue.length})</h2>
+                </div>
+                <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto text-xs">
+                  {printQueue.map((qb) => (
+                    <div key={qb.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold">{qb.bill_number}</span> · Rs. {qb.total_amount} · {new Date(qb.created_at).toLocaleString()} · <span className="text-[#087653] font-semibold">{qb.queue_status || 'Queued'}</span>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button onClick={() => setPreviewBill(qb)} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">View</button>
+                        <button onClick={() => { setPreviewBill(qb); setTimeout(() => window.print(), 150); }} className="px-2.5 py-1 rounded-lg bg-[#159B72] text-white font-semibold">Print Now</button>
+                        <button onClick={() => removeFromPrintQueue(qb.id)} className="px-2.5 py-1 rounded-lg text-rose-600 border border-rose-200 hover:bg-rose-50">Remove</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -825,19 +878,105 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   </form>
                 )}
 
-                <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100">
-                  {medicines.map((m) => (
-                    <div key={m.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-                      <div>
-                        <p className="font-bold">{m.name} {m.strength ? `(${m.strength})` : ''}</p>
-                        <p className="text-xs text-[#718096]">{m.generic_name} · Stock: {m.total_available_stock ?? 0} · 1×1: {m.price_single ? `Rs.${m.price_single}` : 'N/A'} · 1×N: {m.price_pack ? `Rs.${m.price_pack}` : 'N/A'}</p>
-                      </div>
-                      <button onClick={() => toggleOnlinePrice(m)} className={`px-3 py-1 rounded-lg text-xs font-semibold ${m.show_price_online !== false ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-                        {m.show_price_online !== false ? 'Online Price: Visible' : 'Online Price: Hidden'}
-                      </button>
-                    </div>
-                  ))}
+                <div className="bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[#718096] uppercase border-b border-slate-200">
+                      <tr>
+                        <th className="p-3">#</th>
+                        <th className="p-3">Medicine</th>
+                        <th className="p-3">Generic / Brand</th>
+                        <th className="p-3">Barcode</th>
+                        <th className="p-3">Strength</th>
+                        <th className="p-3">Stock</th>
+                        <th className="p-3">Unit</th>
+                        <th className="p-3">1×1 Price</th>
+                        <th className="p-3">1×N Price</th>
+                        <th className="p-3">N</th>
+                        <th className="p-3">Expiry / Batch</th>
+                        <th className="p-3">Online Price</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {medicines.map((m, idx) => {
+                        const avail = m.total_available_stock ?? 0;
+                        const firstBatch = (m.batches || []).find((b: any) => b.is_active) || (m.batches || [])[0];
+                        const statusLabel = avail <= 0 ? 'Out of Stock' : avail <= (m.min_stock_alert || 10) ? 'Low Stock' : 'In Stock';
+                        return (
+                          <tr key={m.id} className="hover:bg-[#F0FDF8]/50">
+                            <td className="p-3 text-[#718096]">{idx + 1}</td>
+                            <td className="p-3 font-bold text-[#172B35]">{m.name}</td>
+                            <td className="p-3 text-[#718096]">{m.generic_name}{m.brand ? ` / ${m.brand}` : ''}</td>
+                            <td className="p-3">{m.barcode || '—'}</td>
+                            <td className="p-3">{m.strength || '—'}</td>
+                            <td className="p-3 font-bold">{avail}</td>
+                            <td className="p-3">{m.stock_unit || 'Unit'}</td>
+                            <td className="p-3">{m.price_single ? `Rs.${m.price_single}` : '—'}</td>
+                            <td className="p-3">{m.price_pack ? `Rs.${m.price_pack}` : '—'}</td>
+                            <td className="p-3">{m.pack_size || 1}</td>
+                            <td className="p-3">{firstBatch ? `${firstBatch.expiry_date} (${firstBatch.batch_number})` : '—'}</td>
+                            <td className="p-3 space-y-1">
+                              <label className="flex items-center gap-1 cursor-pointer">
+                                <input type="checkbox" checked={m.show_price_single_online !== false} onChange={async () => { await apiClient.patch(`/inventory/medicines/${m.id}/`, { show_price_single_online: !(m.show_price_single_online !== false) }); loadMedicines(); }} />
+                                <span>1×1</span>
+                              </label>
+                              <label className="flex items-center gap-1 cursor-pointer">
+                                <input type="checkbox" checked={m.show_price_pack_online !== false} onChange={async () => { await apiClient.patch(`/inventory/medicines/${m.id}/`, { show_price_pack_online: !(m.show_price_pack_online !== false) }); loadMedicines(); }} />
+                                <span>1×N</span>
+                              </label>
+                            </td>
+                            <td className="p-3">
+                              <span className={`px-2 py-0.5 rounded-full font-semibold ${avail <= 0 ? 'bg-rose-50 text-rose-700' : avail <= (m.min_stock_alert || 10) ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>{statusLabel}</span>
+                            </td>
+                            <td className="p-3">
+                              <button onClick={() => setEditingMed({ ...m })} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold">Edit</button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
+
+                {editingMed && (
+                  <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-3 text-xs">
+                      <h3 className="font-bold text-base">Edit Medicine: {editingMed.name}</h3>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <input value={editingMed.name || ''} onChange={(e) => setEditingMed({ ...editingMed, name: e.target.value })} placeholder="Name" className="px-3 py-2 rounded-xl border" />
+                        <input value={editingMed.generic_name || ''} onChange={(e) => setEditingMed({ ...editingMed, generic_name: e.target.value })} placeholder="Generic Name" className="px-3 py-2 rounded-xl border" />
+                        <input value={editingMed.barcode || ''} onChange={(e) => setEditingMed({ ...editingMed, barcode: e.target.value })} placeholder="Barcode" className="px-3 py-2 rounded-xl border" />
+                        <input type="number" min={1} value={editingMed.pack_size || 1} onChange={(e) => setEditingMed({ ...editingMed, pack_size: Number(e.target.value) })} placeholder="N / Pack Size" className="px-3 py-2 rounded-xl border" />
+                        <input type="number" value={editingMed.price_single ?? ''} onChange={(e) => setEditingMed({ ...editingMed, price_single: e.target.value || null })} placeholder="1x1 Price" className="px-3 py-2 rounded-xl border" />
+                        <input type="number" value={editingMed.price_pack ?? ''} onChange={(e) => setEditingMed({ ...editingMed, price_pack: e.target.value || null })} placeholder="1xN Price" className="px-3 py-2 rounded-xl border" />
+                      </div>
+                      <div className="flex justify-end gap-2 pt-2">
+                        <button onClick={() => setEditingMed(null)} className="px-4 py-2 rounded-xl border">Cancel</button>
+                        <button
+                          onClick={async () => {
+                            try {
+                              await apiClient.patch(`/inventory/medicines/${editingMed.id}/`, {
+                                name: editingMed.name,
+                                generic_name: editingMed.generic_name,
+                                barcode: editingMed.barcode,
+                                pack_size: editingMed.pack_size,
+                                price_single: editingMed.price_single,
+                                price_pack: editingMed.price_pack,
+                              });
+                              showToast('Record updated successfully.');
+                              setEditingMed(null);
+                              loadMedicines();
+                            } catch { showToast('Failed to save changes. Please try again.', 'error'); }
+                          }}
+                          className="px-4 py-2 rounded-xl bg-[#159B72] text-white font-semibold"
+                        >
+                          Save Changes
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
