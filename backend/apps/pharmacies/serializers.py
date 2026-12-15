@@ -35,6 +35,7 @@ class PharmacyDetailSerializer(serializers.ModelSerializer):
     owner_email = serializers.ReadOnlyField(source='owner.email')
     verified_by_username = serializers.ReadOnlyField(source='verified_by.username')
     license_document_url = serializers.SerializerMethodField()
+    is_currently_open = serializers.ReadOnlyField()
 
     class Meta:
         model = Pharmacy
@@ -42,7 +43,12 @@ class PharmacyDetailSerializer(serializers.ModelSerializer):
             'id', 'name', 'license_number', 'license_document', 'license_document_url',
             'verification_status', 'rejection_reason', 'phone_number', 'email',
             'address', 'city', 'area', 'latitude', 'longitude', 'opening_time', 'closing_time',
-            'is_active', 'is_suspended', 'suspension_reason', 'is_verified', 'verified_at', 'verified_by_username',
+            'is_active', 'is_manually_open', 'manual_reopen_at', 'is_currently_open',
+            'default_show_price_online', 'bill_prefix', 'invoice_header', 'receipt_footer',
+            'delivery_enabled', 'delivery_fee_type', 'delivery_fixed_fee', 'delivery_per_km_fee',
+            'delivery_free_above', 'delivery_min_order', 'delivery_areas_json',
+            'delivery_estimated_time', 'delivery_instructions',
+            'is_suspended', 'suspension_reason', 'is_verified', 'verified_at', 'verified_by_username',
             'owner_username', 'owner_email', 'created_at', 'updated_at'
         ]
         read_only_fields = [

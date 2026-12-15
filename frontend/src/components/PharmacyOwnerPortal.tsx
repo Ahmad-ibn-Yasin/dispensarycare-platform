@@ -29,7 +29,6 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   const [pharmacy, setPharmacy] = useState<any>(null);
   const [pharmacyLoading, setPharmacyLoading] = useState(true);
   const [statusUpdating, setStatusUpdating] = useState(false);
-  const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
 
@@ -450,106 +449,70 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 px-4 py-3">
           {pharmacyLoading || !pharmacy ? (
             <span className="text-xs font-semibold text-[#718096]">Loading store status...</span>
-          ) : (
-            <>
-              <div className="flex flex-col gap-0.5">
-                <div className="flex items-center gap-2">
-                  <span className={`w-2.5 h-2.5 rounded-full ${(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                  <span className={`text-sm font-bold ${(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'text-emerald-700' : 'text-rose-700'}`}>
-                    {(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'OPENED' : 'CLOSED'}
+          ) : (() => {
+            const isOpen = Boolean(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false));
+            return (
+              <>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isOpen}
+                    disabled={statusUpdating}
+                    onClick={async () => {
+                      const nextVal = !isOpen;
+                      setStatusUpdating(true);
+                      try {
+                        const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: nextVal });
+                        setPharmacy(res.data);
+                        showToast(`Pharmacy is now ${res.data.is_currently_open ? 'OPENED' : 'CLOSED'}.`);
+                      } catch {
+                        showToast('Failed to update availability.', 'error');
+                      } finally {
+                        setStatusUpdating(false);
+                      }
+                    }}
+                    className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-50 ${
+                      isOpen ? 'bg-[#159B72]' : 'bg-rose-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
+                        isOpen ? 'translate-x-7' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                  <span className="text-sm font-bold text-[#172B35]">OPEN</span>
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${isOpen ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                    <span className={`w-2 h-2 rounded-full ${isOpen ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                    {isOpen ? 'OPENED' : 'CLOSED'}
                   </span>
-                  {pharmacy.is_manually_open !== null && pharmacy.is_manually_open !== undefined && (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-[#718096]">Manual Override</span>
-                  )}
                 </div>
-                <span className="text-[11px] text-[#718096]">Saved live store availability</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={statusUpdating}
-                  onClick={() => setStatusModalOpen(true)}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-bold text-white transition disabled:opacity-50 ${
-                    (pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false))
-                      ? 'bg-[#159B72] hover:bg-[#087653]'
-                      : 'bg-rose-600 hover:bg-rose-700'
-                  }`}
-                >
-                  Open / Close Store
-                </button>
-              </div>
-            </>
-          )}
+                {pharmacy.is_manually_open !== null && pharmacy.is_manually_open !== undefined && (
+                  <button
+                    type="button"
+                    disabled={statusUpdating}
+                    onClick={async () => {
+                      setStatusUpdating(true);
+                      try {
+                        const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: null, manual_reopen_at: null });
+                        setPharmacy(res.data);
+                        showToast('Following scheduled opening hours.');
+                      } catch {
+                        showToast('Failed to reset override.', 'error');
+                      } finally {
+                        setStatusUpdating(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Follow Schedule
+                  </button>
+                )}
+              </>
+            );
+          })()}
         </div>
-
-        {/* Open / Close Status Modal */}
-        {statusModalOpen && pharmacy && (
-          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4">
-              <h3 className="font-bold text-lg text-[#172B35]">Pharmacy Availability</h3>
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className={`w-3 h-3 rounded-full ${(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                <span className="text-sm font-bold">
-                  Current Saved Status: {(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'OPENED' : 'CLOSED'}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  disabled={statusUpdating}
-                  onClick={async () => {
-                    setStatusUpdating(true);
-                    try {
-                      const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: true });
-                      setPharmacy(res.data);
-                      setStatusModalOpen(false);
-                      showToast('Pharmacy is now OPENED.');
-                    } catch { showToast('Failed to update availability.', 'error'); }
-                    finally { setStatusUpdating(false); }
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-[#159B72] text-white text-sm font-bold hover:bg-[#087653] disabled:opacity-50"
-                >
-                  Set OPENED (Manual Override)
-                </button>
-                <button
-                  type="button"
-                  disabled={statusUpdating}
-                  onClick={async () => {
-                    setStatusUpdating(true);
-                    try {
-                      const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: false });
-                      setPharmacy(res.data);
-                      setStatusModalOpen(false);
-                      showToast('Pharmacy is now CLOSED.');
-                    } catch { showToast('Failed to update availability.', 'error'); }
-                    finally { setStatusUpdating(false); }
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-rose-600 text-white text-sm font-bold hover:bg-rose-700 disabled:opacity-50"
-                >
-                  Set CLOSED (Manual Override)
-                </button>
-                <button
-                  type="button"
-                  disabled={statusUpdating}
-                  onClick={async () => {
-                    setStatusUpdating(true);
-                    try {
-                      const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: null, manual_reopen_at: null });
-                      setPharmacy(res.data);
-                      setStatusModalOpen(false);
-                      showToast('Following scheduled opening hours.');
-                    } catch { showToast('Failed to reset override.', 'error'); }
-                    finally { setStatusUpdating(false); }
-                  }}
-                  className="w-full py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Follow Scheduled Hours
-                </button>
-              </div>
-              <button type="button" onClick={() => setStatusModalOpen(false)} className="w-full py-2 text-xs text-[#718096] hover:text-[#172B35]">Cancel</button>
-            </div>
-          </div>
-        )}
 
         {/* 1. BILLING (DEFAULT) */}
         {activeTab === 'billing' && (
