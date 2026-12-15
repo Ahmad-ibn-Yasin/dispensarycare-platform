@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { isPharmacyOpenNow } from '../utils/pharmacyHours';
+import { isPharmacyOpenNow, formatTime12h } from '../utils/pharmacyHours';
 import type { PharmacySummary } from '../types';
 
 interface FindPharmacyPageProps {
@@ -229,10 +229,15 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
                         ? (pharmacy as any).is_currently_open
                         : isPharmacyOpenNow(pharmacy.opening_time, pharmacy.closing_time);
                       return (
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${isOpen ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
-                          <span className={`w-2 h-2 rounded-full ${isOpen ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                          {isOpen ? 'OPEN' : 'CLOSED'}
-                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${isOpen ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                            <span className={`w-2 h-2 rounded-full ${isOpen ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                            {isOpen ? 'OPEN' : 'CLOSED'}
+                          </span>
+                          <span className="text-xs text-[#718096] font-medium">
+                            {formatTime12h(pharmacy.opening_time)} - {formatTime12h(pharmacy.closing_time)}
+                          </span>
+                        </div>
                       );
                     })()}
                     {pharmacy.distance_km != null && (

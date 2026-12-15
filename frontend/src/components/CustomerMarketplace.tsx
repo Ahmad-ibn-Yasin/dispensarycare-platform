@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import apiClient from '../api/client';
 import type { PharmacySummary } from '../types';
-import { isPharmacyOpenNow } from '../utils/pharmacyHours';
+import { isPharmacyOpenNow, formatTime12h } from '../utils/pharmacyHours';
 
 interface CustomerMarketplaceProps {
   onSelectPharmacy?: (pharmacy: PharmacySummary) => void;
@@ -379,7 +379,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
 
                         <div className="flex items-center space-x-2">
                           <Clock className="w-4 h-4 text-[#12A89D] shrink-0" />
-                          <span>{pharmacy.opening_time?.slice(0, 5) || '08:00'} - {pharmacy.closing_time?.slice(0, 5) || '23:30'}</span>
+                          <span>{formatTime12h(pharmacy.opening_time)} - {formatTime12h(pharmacy.closing_time)}</span>
                         </div>
 
                         <div className="flex items-center space-x-2">
