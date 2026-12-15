@@ -13,13 +13,10 @@ import {
   ChevronRight,
   Navigation,
   Compass,
-  Map as MapIcon,
-  List,
 } from 'lucide-react';
 import apiClient from '../api/client';
 import type { PharmacySummary } from '../types';
 import { isPharmacyOpenNow } from '../utils/pharmacyHours';
-import { PharmacyLocationMap } from './PharmacyLocationMap';
 
 interface CustomerMarketplaceProps {
   onSelectPharmacy?: (pharmacy: PharmacySummary) => void;
@@ -35,8 +32,6 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
   const [selectedCity, setSelectedCity] = useState<string>('ALL');
   const [selectedRadius, setSelectedRadius] = useState<number | 'ALL'>('ALL');
   const [openStatusFilter, setOpenStatusFilter] = useState<'ALL' | 'OPEN' | 'CLOSED'>('ALL');
-  const [viewMode, setViewMode] = useState<'both' | 'map' | 'cards'>('both');
-  const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(null);
 
   // Geolocation state
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -265,62 +260,26 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
             </select>
           </div>
 
-          {/* View Mode Toggle + Open Now / Closed Filter */}
-          <div className="md:col-span-2 flex items-center bg-[#F7FAF9] border border-slate-200 rounded-xl p-1">
-            <button
-              onClick={() => setViewMode('both')}
-              className={`flex-1 py-1.5 text-[11px] font-bold rounded-lg transition ${
-                viewMode === 'both' ? 'bg-[#159B72] text-white shadow-xs' : 'text-[#718096] hover:text-[#172B35]'
-              }`}
-              title="Split View: Map and List"
-            >
-              Split
-            </button>
-            <button
-              onClick={() => setViewMode('map')}
-              className={`flex-1 py-1.5 text-[11px] font-bold rounded-lg transition ${
-                viewMode === 'map' ? 'bg-[#159B72] text-white shadow-xs' : 'text-[#718096] hover:text-[#172B35]'
-              }`}
-              title="Map Only"
-            >
-              <MapIcon className="w-3.5 h-3.5 mx-auto" />
-            </button>
-            <button
-              onClick={() => setViewMode('cards')}
-              className={`flex-1 py-1.5 text-[11px] font-bold rounded-lg transition ${
-                viewMode === 'cards' ? 'bg-[#159B72] text-white shadow-xs' : 'text-[#718096] hover:text-[#172B35]'
-              }`}
-              title="Cards List Only"
-            >
-              <List className="w-3.5 h-3.5 mx-auto" />
-            </button>
+          {/* Open Now / Closed Filter */}
+          <div className="md:col-span-2 flex items-center bg-[#F7FAF9] border border-slate-200 rounded-xl p-1 font-bold">
+            {(['ALL', 'OPEN', 'CLOSED'] as const).map((statusOpt) => (
+              <button
+                key={statusOpt}
+                type="button"
+                onClick={() => setOpenStatusFilter(statusOpt)}
+                className={`flex-1 py-1.5 text-[11px] rounded-lg transition ${
+                  openStatusFilter === statusOpt
+                    ? statusOpt === 'CLOSED'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'bg-[#159B72] text-white shadow-xs'
+                    : 'text-[#718096] hover:text-[#172B35]'
+                }`}
+              >
+                {statusOpt === 'ALL' ? 'All' : statusOpt === 'OPEN' ? 'Open' : 'Closed'}
+              </button>
+            ))}
           </div>
 
-        </div>
-
-        {/* Open Now / Closed Filter Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-bold text-[#64748B]">Store Hours:</span>
-            <div className="inline-flex bg-[#F7FAF9] border border-slate-200 rounded-xl p-0.5 font-bold">
-              {(['ALL', 'OPEN', 'CLOSED'] as const).map((statusOpt) => (
-                <button
-                  key={statusOpt}
-                  type="button"
-                  onClick={() => setOpenStatusFilter(statusOpt)}
-                  className={`px-3 py-1 rounded-lg text-xs transition ${
-                    openStatusFilter === statusOpt
-                      ? statusOpt === 'CLOSED'
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-[#159B72] text-white'
-                      : 'text-[#64748B] hover:text-[#172B35]'
-                  }`}
-                >
-                  {statusOpt === 'ALL' ? 'All' : statusOpt === 'OPEN' ? 'Open Now' : 'Closed'}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
 
@@ -367,43 +326,9 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
         </div>
       ) : (
         <div className="space-y-6">
-          
-          {/* MAP VIEW (When active) */}
-          {(viewMode === 'map' || viewMode === 'both') && (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <MapPin className="w-4 h-4 text-[#159B72]" />
-                  <h3 className="font-bold text-sm text-[#172B35]">Interactive Chemist Proximity Map</h3>
-                </div>
-                <span className="text-[11px] text-[#718096]">
-                  Click on any green pin to view pharmacy info & directions
-                </span>
-              </div>
-
-              <div className="rounded-xl overflow-hidden border border-slate-200">
-                <PharmacyLocationMap
-                  centerLat={userCoords?.lat || (displayedPharmacies[0]?.latitude ? Number(displayedPharmacies[0].latitude) : 32.5833)}
-                  centerLng={userCoords?.lng || (displayedPharmacies[0]?.longitude ? Number(displayedPharmacies[0].longitude) : 71.5333)}
-                  zoom={userCoords ? 13 : 12}
-                  pharmacies={displayedPharmacies}
-                  userLocation={userCoords}
-                  selectedPharmacyId={selectedPharmacyId}
-                  onSelectPharmacy={(p) => {
-                    setSelectedPharmacyId(p.id);
-                    if (onSelectPharmacy) onSelectPharmacy(p);
-                  }}
-                  height={viewMode === 'map' ? '540px' : '380px'}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* CARDS LIST VIEW (When active) */}
-          {(viewMode === 'cards' || viewMode === 'both') && (
+          {/* CARDS LIST VIEW */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {displayedPharmacies.map((pharmacy) => {
-                const isSelected = selectedPharmacyId === pharmacy.id;
                 const directionsUrl = pharmacy.latitude && pharmacy.longitude 
                   ? `https://www.google.com/maps/dir/?api=1&destination=${pharmacy.latitude},${pharmacy.longitude}`
                   : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${pharmacy.name} ${pharmacy.address} ${pharmacy.city}`)}`;
@@ -411,12 +336,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
                 return (
                   <div 
                     key={pharmacy.id}
-                    onClick={() => setSelectedPharmacyId(pharmacy.id)}
-                    className={`bg-white rounded-2xl border transition p-5 flex flex-col justify-between space-y-4 cursor-pointer ${
-                      isSelected 
-                        ? 'border-[#159B72] ring-2 ring-[#159B72]/20 shadow-md' 
-                        : 'border-slate-200 shadow-soft hover:shadow-card-hover'
-                    }`}
+                    className="bg-white rounded-2xl border border-slate-200 shadow-soft hover:shadow-card-hover transition p-5 flex flex-col justify-between space-y-4"
                   >
                     <div className="space-y-3">
                       
@@ -519,7 +439,6 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
                 );
               })}
             </div>
-          )}
 
         </div>
       )}

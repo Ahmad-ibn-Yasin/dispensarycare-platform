@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Search, MapPin, Compass, ChevronDown, Building2,
-  Phone, Clock, ArrowRight, List, Map as MapIcon,
+  Phone, Clock, ArrowRight,
   CheckCircle, ExternalLink
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { isPharmacyOpenNow } from '../utils/pharmacyHours';
-import { PharmacyLocationMap } from './PharmacyLocationMap';
 import type { PharmacySummary } from '../types';
 
 interface FindPharmacyPageProps {
@@ -32,10 +31,9 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [city, setCity] = useState(() => user?.city || 'ALL');
-  const [area, setArea] = useState('ALL');
+  const [area] = useState('ALL');
   const [radius, setRadius] = useState(0);
   const [openStatusFilter, setOpenStatusFilter] = useState<'ALL' | 'OPEN' | 'CLOSED'>('ALL');
-  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [pharmacies, setPharmacies] = useState<PharmacySummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -178,7 +176,7 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
                 </div>
 
                 {/* Open Now / Closed Filter */}
-                <div className="inline-flex items-center bg-slate-50 border border-slate-200 rounded-xl p-0.5 text-xs font-bold">
+                <div className="inline-flex items-center bg-slate-50 border border-slate-200 rounded-xl p-0.5 text-xs font-bold ml-auto">
                   {(['ALL', 'OPEN', 'CLOSED'] as const).map((statusOpt) => (
                     <button
                       key={statusOpt}
@@ -195,30 +193,6 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
                       {statusOpt === 'ALL' ? 'All' : statusOpt === 'OPEN' ? 'Open Now' : 'Closed'}
                     </button>
                   ))}
-                </div>
-
-                {/* List/Map toggle */}
-                <div className="flex items-center rounded-xl border border-slate-200 overflow-hidden ml-auto">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('list')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition ${
-                      viewMode === 'list' ? 'bg-[#159B72] text-white' : 'text-[#718096] hover:bg-slate-50'
-                    }`}
-                  >
-                    <List className="w-3.5 h-3.5" />
-                    List
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('map')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition ${
-                      viewMode === 'map' ? 'bg-[#159B72] text-white' : 'text-[#718096] hover:bg-slate-50'
-                    }`}
-                  >
-                    <MapIcon className="w-3.5 h-3.5" />
-                    Map
-                  </button>
                 </div>
               </div>
             </div>
@@ -239,52 +213,8 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
           </div>
         )}
 
-        {/* Map view */}
-        {viewMode === 'map' && (
-          <div className="rounded-3xl overflow-hidden border border-slate-200 shadow-soft mb-6" style={{ height: 420 }}>
-            <PharmacyLocationMap pharmacies={filteredPharmacies} userLocation={userCoords} />
-          </div>
-        )}
-
-        {/* Loading skeletons */}
-        {loading ? (
+          {/* List / Cards view */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
-                <div className="skeleton h-4 w-2/3 rounded-lg" />
-                <div className="skeleton h-3 w-1/2 rounded-lg" />
-                <div className="skeleton h-10 w-full rounded-xl" />
-              </div>
-            ))}
-          </div>
-        ) : filteredPharmacies.length === 0 ? (
-          /* Empty state */
-          <div className="text-center py-20">
-            <div className="w-20 h-20 mx-auto mb-4 rounded-3xl bg-slate-100 flex items-center justify-center">
-              <Building2 className="w-10 h-10 text-slate-300" />
-            </div>
-            <h3 className="text-lg font-bold text-[#172B35] mb-2">No pharmacies found</h3>
-            <p className="text-sm text-[#718096] mb-6 max-w-sm mx-auto">
-              We didn't find any verified pharmacies matching your search. Try a different city or clear your filters.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-              <button
-                onClick={() => { setQuery(''); setCity('ALL'); setArea('ALL'); setRadius(0); setOpenStatusFilter('ALL'); fetchPharmacies(); }}
-                className="btn-secondary text-sm"
-              >
-                Clear filters
-              </button>
-              {onOpenRegisterPharmacy && (
-                <button onClick={onOpenRegisterPharmacy} className="btn-primary text-sm">
-                  Register Your Pharmacy
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          /* List view */
-          viewMode === 'list' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredPharmacies.map(pharmacy => (
                 <div
                   key={pharmacy.id}
@@ -359,8 +289,6 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
                 </div>
               ))}
             </div>
-          )
-        )}
       </section>
 
       {/* CTA for pharmacy owners */}

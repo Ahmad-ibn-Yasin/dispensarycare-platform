@@ -9,16 +9,11 @@ import {
   Trash2, 
   CheckCircle2, 
   X, 
-  Heart, 
   FileText, 
   AlertCircle, 
   ArrowRight,
   RefreshCw,
   Check,
-  Navigation,
-  MapPin,
-  Clock,
-  ChevronRight,
   LogOut,
   Lock,
   Package,
@@ -86,8 +81,73 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   
   // Medicine catalog state
   const [searchMedicine, setSearchMedicine] = useState<string>('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedMedicine, setSelectedMedicine] = useState<MedicineItem | null>(null);
+  const [liveCatalog, setLiveCatalog] = useState<any[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [didYouMean, setDidYouMean] = useState<string[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('dc_recent_med_searches');
+      return saved ? JSON.parse(saved) : ['Panadol', 'Augmentin', 'Risek', 'Brufen'];
+    } catch {
+      return ['Panadol', 'Augmentin', 'Risek', 'Brufen'];
+    }
+  });
+
+  const recordRecentSearch = (term: string) => {
+    const clean = term.trim();
+    if (!clean) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+      try {
+        localStorage.setItem('dc_recent_med_searches', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const fetchLiveMedicines = async (queryOverride?: string) => {
+    const q = (queryOverride !== undefined ? queryOverride : searchMedicine).trim();
+    setCatalogLoading(true);
+    try {
+      const params: Record<string, string> = {};
+      if (q) params.search = q;
+      const res = await apiClient.get('/inventory/public-medicines/', { params });
+      const data = Array.isArray(res.data) ? res.data : res.data?.results || [];
+      setLiveCatalog(data);
+    } catch {
+      setLiveCatalog([]);
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLiveMedicines('');
+  }, []);
+
+  useEffect(() => {
+    const q = searchMedicine.trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      setDidYouMean([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiClient
+        .get('/inventory/suggestions/', { params: { q } })
+        .then((res) => {
+          setSuggestions(res.data?.suggestions || []);
+          setDidYouMean(res.data?.did_you_mean || []);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [searchMedicine]);
   
   // Cart state
   const [cart, setCart] = useState<CartItem[]>([
@@ -111,7 +171,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<any | null>(null);
 
   // Nearby Pharmacies preview state for Home tab
-  const [nearbyPreview, setNearbyPreview] = useState<PharmacySummary[]>([]);
+  const [, setNearbyPreview] = useState<PharmacySummary[]>([]);
   const [userLocationName, setUserLocationName] = useState<string>(user?.city || 'Mianwali');
 
   const fetchNearbyPreview = async () => {
@@ -142,9 +202,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     fetchCustomerOrders();
     fetchNearbyPreview();
   }, [activeTab]);
-
-  // Favorites state
-  const [favorites, setFavorites] = useState<number[]>([1, 2]);
 
   // Profile update state
   const [firstName, setFirstName] = useState(user?.first_name || '');
@@ -221,10 +278,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
 
   const removeFromCart = (medicineId: number, pharmacyId: number) => {
     setCart(prev => prev.filter(item => !(item.medicine.id === medicineId && item.selectedPharmacyId === pharmacyId)));
-  };
-
-  const toggleFavorite = (id: number) => {
-    setFavorites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
 
   // Cart calculation
@@ -347,23 +400,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     }
   };
 
-  // Filtered medicines
-  const filteredMedicines = MOCK_MEDICINES.filter(med => {
-    const q = searchMedicine.toLowerCase();
-    const matchesSearch = med.name.toLowerCase().includes(q) || 
-                          med.generic_name.toLowerCase().includes(q) || 
-                          med.manufacturer.toLowerCase().includes(q);
-    const matchesCat = selectedCategory === 'ALL' || med.category === selectedCategory;
-    return matchesSearch && matchesCat;
-  });
-
-  const categories = ['ALL', 'Analgesic & Antipyretic', 'Antibiotics', 'Gastrointestinal', 'Cold & Sinus', 'Antihistamine', 'NSAID'];
-
-  // Identify active order for Home banner (most recent pending/processing order)
   const allOrdersList = liveOrders.length > 0 ? liveOrders : orders;
-  const activeOrder = allOrdersList.find(o => 
-    ['PENDING', 'PENDING_CONFIRMATION', 'PENDING_PHONE_CONFIRMATION', 'ACCEPTED', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY'].includes(o.status)
-  );
 
   return (
     <div className="space-y-6">
@@ -438,362 +475,250 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
               }}
             />
           ) : (
-          <div className="space-y-6">
-          
-          {/* Quick Search & Location Showcase Hero */}
-          <div className="rounded-3xl bg-gradient-to-br from-[#172B35] to-[#087653] p-6 sm:p-8 text-white shadow-soft relative overflow-hidden">
-            <div className="relative z-10 max-w-2xl space-y-4">
-              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-xs text-xs font-semibold text-emerald-200">
-                <Navigation className="w-3 h-3" />
-                <span>Location-Aware Healthcare Marketplace</span>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-snug">
-                Verified Chemists &amp; Genuine Medicines Near You
-              </h1>
-
-              <p className="text-xs sm:text-sm text-emerald-100 opacity-90 leading-relaxed">
-                Connect directly with licensed community pharmacies in {userLocationName}. Compare real-time prices, check stock availability, and pay with cash on handover.
-              </p>
-
-              {/* Fast Search Input */}
-              <div className="pt-2 flex flex-col sm:flex-row gap-2 max-w-xl">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 transform -translate-y-1/2" />
+          <div className="space-y-5">
+            {/* Single Search-Focused Card */}
+            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft p-5 sm:p-6 space-y-4">
+              <div className="relative max-w-3xl mx-auto">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setShowSuggestions(false);
+                    recordRecentSearch(searchMedicine);
+                    fetchLiveMedicines(searchMedicine);
+                  }}
+                  className="flex items-center gap-2 bg-[#F5FAF8] p-1.5 pl-4 rounded-full border border-slate-200/90 focus-within:border-[#159B72] focus-within:bg-white transition shadow-xs"
+                >
+                  <Search className="w-4 h-4 text-[#64748B] shrink-0" />
                   <input
                     type="text"
                     value={searchMedicine}
-                    onChange={(e) => setSearchMedicine(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        document.getElementById('dc-customer-med-catalog')?.scrollIntoView({ behavior: 'smooth' });
+                    onFocus={() => setShowSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSearchMedicine(val);
+                      setShowSuggestions(true);
+                      if (!val.trim()) {
+                        fetchLiveMedicines('');
                       }
                     }}
-                    placeholder="Search medicine (e.g. Panadol, Augmentin)..."
-                    className="w-full pl-10 pr-4 py-3 rounded-full bg-white text-[#172B35] text-xs font-medium focus:outline-hidden shadow-sm"
+                    placeholder="Search medicine by brand or generic name (e.g. Panadol, Augmentin)..."
+                    className="w-full py-2.5 px-2 text-sm font-medium text-[#172B35] placeholder:text-slate-400 bg-transparent outline-none"
                   />
-                </div>
-                <button
-                  onClick={() => document.getElementById('dc-customer-med-catalog')?.scrollIntoView({ behavior: 'smooth' })}
-                  className="px-6 py-3 rounded-full bg-[#159B72] hover:bg-[#12A89D] text-white text-xs font-bold transition shadow-xs flex items-center justify-center space-x-1.5"
-                >
-                  <span>Search Catalog</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
+                  {searchMedicine && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchMedicine('');
+                        setSuggestions([]);
+                        setDidYouMean([]);
+                        fetchLiveMedicines('');
+                      }}
+                      className="p-1.5 rounded-full text-slate-400 hover:text-slate-600"
+                      aria-label="Clear search"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-full bg-[#159B72] hover:bg-[#087653] text-white text-sm font-bold transition shadow-brand shrink-0"
+                  >
+                    Search
+                  </button>
+                </form>
 
-          {/* Active Order Live Tracker Banner (If any in-flight order exists) */}
-          {activeOrder && (
-            <div className="bg-white rounded-2xl border border-emerald-200 shadow-soft p-5 space-y-3 bg-gradient-to-r from-emerald-50/50 to-white">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-100 pb-3">
-                <div className="flex items-center space-x-2.5">
-                  <div className="w-3 h-3 rounded-full bg-emerald-500 animate-ping" />
-                  <div>
-                    <h3 className="font-bold text-sm text-[#172B35]">Active Order In Progress: {activeOrder.order_number}</h3>
-                    <p className="text-xs text-[#718096]">
-                      Chemist: <strong>{activeOrder.pharmacy_name}</strong> • Total Due: <strong className="text-emerald-700">Rs {activeOrder.total_amount} (Cash)</strong>
-                    </p>
+                {showSuggestions && (suggestions.length > 0 || didYouMean.length > 0) && (
+                  <div className="absolute left-2 right-2 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl z-30 overflow-hidden">
+                    {suggestions.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onMouseDown={() => {
+                          setSearchMedicine(s);
+                          setShowSuggestions(false);
+                          recordRecentSearch(s);
+                          fetchLiveMedicines(s);
+                        }}
+                        className="w-full text-left px-4 py-2.5 text-sm text-[#172B35] hover:bg-[#EBF9F3] flex items-center gap-2 border-b border-slate-100 last:border-b-0"
+                      >
+                        <Search className="w-3.5 h-3.5 text-[#159B72]" />
+                        <span className="font-medium">{s}</span>
+                      </button>
+                    ))}
+                    {suggestions.length === 0 && didYouMean.length > 0 && (
+                      <div className="px-4 py-2.5 text-xs text-[#64748B] flex flex-wrap items-center gap-1.5">
+                        <span>Did you mean:</span>
+                        {didYouMean.map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            onMouseDown={() => {
+                              setSearchMedicine(d);
+                              setShowSuggestions(false);
+                              recordRecentSearch(d);
+                              fetchLiveMedicines(d);
+                            }}
+                            className="px-2.5 py-1 rounded-full bg-[#E8F7F2] text-[#087653] font-bold hover:bg-[#159B72]/15"
+                          >
+                            {d}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </div>
-
-                <button
-                  onClick={() => setActiveTab('orders')}
-                  className="px-3 py-1.5 rounded-xl bg-[#159B72] hover:bg-[#087653] text-white text-xs font-bold transition self-start sm:self-auto"
-                >
-                  Track Order Details →
-                </button>
+                )}
               </div>
 
-              {/* Progress Bar */}
-              <div className="grid grid-cols-4 gap-2 pt-1 text-center">
-                <div className="space-y-1">
-                  <div className="h-1.5 rounded-full bg-[#159B72]" />
-                  <span className="text-[10px] font-semibold text-[#172B35]">Order Placed</span>
-                </div>
-                <div className="space-y-1">
-                  <div className={`h-1.5 rounded-full ${['ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'COMPLETED'].includes(activeOrder.status) ? 'bg-[#159B72]' : 'bg-slate-200'}`} />
-                  <span className="text-[10px] font-semibold text-[#718096]">Chemist Confirmed</span>
-                </div>
-                <div className="space-y-1">
-                  <div className={`h-1.5 rounded-full ${['READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'COMPLETED'].includes(activeOrder.status) ? 'bg-[#159B72]' : 'bg-slate-200'}`} />
-                  <span className="text-[10px] font-semibold text-[#718096]">Ready for Handover</span>
-                </div>
-                <div className="space-y-1">
-                  <div className={`h-1.5 rounded-full ${activeOrder.status === 'COMPLETED' ? 'bg-[#159B72]' : 'bg-slate-200'}`} />
-                  <span className="text-[10px] font-semibold text-[#718096]">Cash Paid</span>
-                </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                <span className="font-bold text-[#64748B]">Recent / Common:</span>
+                {recentSearches.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => {
+                      setSearchMedicine(term);
+                      fetchLiveMedicines(term);
+                    }}
+                    className={`px-3 py-1 rounded-full border font-semibold transition ${
+                      searchMedicine.toLowerCase() === term.toLowerCase()
+                        ? 'bg-[#159B72] text-white border-[#159B72]'
+                        : 'bg-[#F5FAF8] text-[#172B35] border-slate-200 hover:border-[#159B72]'
+                    }`}
+                  >
+                    {term}
+                  </button>
+                ))}
               </div>
             </div>
-          )}
 
-          {/* Nearby Verified Pharmacies Showcase */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-base text-[#172B35]">Nearby Verified Chemists in {userLocationName}</h3>
-                <p className="text-xs text-[#718096]">Government drug licensed pharmacies with live inventory sync.</p>
+            {!catalogLoading && liveCatalog.length === 0 && didYouMean.length > 0 && (
+              <div className="bg-[#EBF9F3] border border-[#D3EFE3] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm text-[#172B35]">
+                  No exact matches for <strong>&ldquo;{searchMedicine}&rdquo;</strong>. Did you mean:{' '}
+                  <span className="inline-flex flex-wrap gap-1.5 ml-1">
+                    {didYouMean.map((alt) => (
+                      <button
+                        key={alt}
+                        type="button"
+                        onClick={() => {
+                          setSearchMedicine(alt);
+                          recordRecentSearch(alt);
+                          fetchLiveMedicines(alt);
+                        }}
+                        className="px-3 py-1 rounded-full bg-white border border-[#159B72]/30 text-[#087653] font-bold text-xs hover:bg-[#159B72] hover:text-white transition"
+                      >
+                        {alt}
+                      </button>
+                    ))}
+                  </span>
+                </div>
               </div>
-              <button
-                onClick={() => setActiveTab('nearby')}
-                className="text-xs font-bold text-[#159B72] hover:text-[#087653] flex items-center space-x-1"
-              >
-                <span>Open Proximity Map</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {nearbyPreview.map((pharmacy) => (
-                <div
-                  key={pharmacy.id}
-                  className="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 flex flex-col justify-between space-y-3 hover:shadow-card-hover transition"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center space-x-2">
-                        <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#159B72] flex items-center justify-center font-bold">
-                          <Building2 className="w-4 h-4" />
+            {catalogLoading ? (
+              <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
+                <RefreshCw className="w-7 h-7 text-[#159B72] animate-spin mx-auto" />
+                <p className="text-xs font-semibold text-[#64748B]">Searching live pharmacy inventory...</p>
+              </div>
+            ) : liveCatalog.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
+                <Search className="w-9 h-9 text-slate-300 mx-auto" />
+                <h4 className="font-bold text-sm text-[#172B35]">No medicines found</h4>
+                <p className="text-xs text-[#64748B]">
+                  Try another brand or generic name, or select a suggested alternative above.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {liveCatalog.map((med: any) => {
+                  const unitPrice = Number(med.selling_price || 0);
+                  const inStock = Number(med.available_stock || 0) > 0 && unitPrice > 0;
+                  const mappedItem: MedicineItem = {
+                    id: med.id,
+                    name: med.name,
+                    generic_name: med.generic_name || med.name,
+                    strength: med.strength || '',
+                    category: med.category_name || 'General',
+                    description: med.description || `${med.name} stocked at ${med.pharmacy_name}`,
+                    manufacturer: med.brand || 'Verified Supplier',
+                    dosage_form: med.dosage_form || 'Tablet',
+                    prescription_required: Boolean(med.is_prescription_required),
+                    pharmacies: [
+                      {
+                        pharmacy_id: med.pharmacy_id,
+                        pharmacy_name: med.pharmacy_name,
+                        city: med.pharmacy_city || '',
+                        price: unitPrice,
+                        discounted_price: undefined,
+                        in_stock: Number(med.available_stock || 0) > 0,
+                        available_units: Number(med.available_stock || 0),
+                        batch_number: med.nearest_batch_number || 'LIVE',
+                        expiry_date: '',
+                      },
+                    ],
+                  };
+
+                  return (
+                    <div
+                      key={med.id}
+                      className="bg-white rounded-2xl border border-slate-200/90 shadow-soft hover:shadow-card-hover transition p-5 flex flex-col justify-between space-y-3"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            {med.category_name && (
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#087653] bg-[#EBF9F3] px-2.5 py-0.5 rounded-full">
+                                {med.category_name}
+                              </span>
+                            )}
+                            <h4 className="font-extrabold text-base text-[#172B35] mt-1">{med.name}</h4>
+                            <p className="text-xs text-[#64748B] italic">
+                              {med.generic_name} {med.strength ? `• ${med.strength}` : ''}
+                            </p>
+                          </div>
+                          <span className="text-sm font-black text-[#159B72] shrink-0">
+                            {unitPrice > 0 ? `Rs ${unitPrice}` : 'N/A'}
+                          </span>
                         </div>
-                        <div>
-                          <h4 className="font-bold text-xs text-[#172B35] leading-snug">{pharmacy.name}</h4>
-                          <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-sm font-semibold">
-                            Lic: {pharmacy.license_number}
+
+                        <div className="p-2.5 rounded-xl bg-[#F5FAF8] border border-slate-100 text-xs flex items-center justify-between">
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#172B35] truncate">{med.pharmacy_name}</p>
+                            <p className="text-[11px] text-[#64748B] truncate">{med.pharmacy_city}</p>
+                          </div>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                              inStock ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            {inStock ? `${med.available_stock} in stock` : 'Out of stock'}
                           </span>
                         </div>
                       </div>
 
-                      {pharmacy.distance_text && (
-                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                          {pharmacy.distance_text}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="text-xs text-[#718096] space-y-1 pt-1">
-                      <div className="flex items-center space-x-1.5 truncate">
-                        <MapPin className="w-3.5 h-3.5 text-[#159B72] shrink-0" />
-                        <span className="truncate">{pharmacy.address}, {pharmacy.city}</span>
-                      </div>
-                      <div className="flex items-center space-x-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#12A89D] shrink-0" />
-                        <span>{pharmacy.opening_time?.slice(0, 5) || '08:00'} - {pharmacy.closing_time?.slice(0, 5) || '23:30'}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
-                      Counter & COD
-                    </span>
-                    <button
-                      onClick={() => setActiveTab('nearby')}
-                      className="font-bold text-[#159B72] hover:underline"
-                    >
-                      View on Map →
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Popular Medicines Showcase Grid */}
-          <div className="space-y-3 pt-2">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-base text-[#172B35]">Popular Medicines & Essential Drugs</h3>
-                <p className="text-xs text-[#718096]">Everyday prescriptions, pain relief, and antibiotics with chemist price comparison.</p>
-              </div>
-              <button
-                onClick={() => setActiveTab('medicines')}
-                className="text-xs font-bold text-[#159B72] hover:text-[#087653] flex items-center space-x-1"
-              >
-                <span>View Full Catalog</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {MOCK_MEDICINES.slice(0, 4).map((med) => {
-                const minPrice = Math.min(...med.pharmacies.map(p => p.discounted_price || p.price));
-                const maxPrice = Math.max(...med.pharmacies.map(p => p.discounted_price || p.price));
-
-                return (
-                  <div
-                    key={med.id}
-                    className="bg-white rounded-2xl border border-slate-200 shadow-soft p-4 flex flex-col justify-between space-y-3 hover:shadow-card-hover transition"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                          {med.category}
-                        </span>
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                         <button
-                          onClick={() => toggleFavorite(med.id)}
-                          className="text-slate-400 hover:text-rose-500 transition"
+                          type="button"
+                          onClick={() => setSelectedMedicine(mappedItem)}
+                          className="text-xs font-bold text-[#159B72] hover:text-[#087653]"
                         >
-                          <Heart className={`w-4 h-4 ${favorites.includes(med.id) ? 'fill-rose-500 text-rose-500' : ''}`} />
+                          View Details →
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!inStock}
+                          onClick={() => addToCart(mappedItem, med.pharmacy_id)}
+                          className="px-4 py-1.5 rounded-full bg-[#159B72] hover:bg-[#087653] disabled:opacity-40 text-white text-xs font-bold transition"
+                        >
+                          + Add to Cart
                         </button>
                       </div>
-
-                      <div>
-                        <h4 className="font-bold text-sm text-[#172B35]">{med.name}</h4>
-                        <p className="text-[11px] text-[#718096] italic truncate">{med.generic_name} ({med.strength})</p>
-                      </div>
-
-                      <div className="text-xs font-black text-[#159B72]">
-                        {minPrice === maxPrice ? `Rs ${minPrice}` : `Rs ${minPrice} - Rs ${maxPrice}`}
-                      </div>
                     </div>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
-                      <button
-                        onClick={() => setSelectedMedicine(med)}
-                        className="flex-1 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-[#172B35] transition text-center"
-                      >
-                        Compare
-                      </button>
-                      <button
-                        onClick={() => addToCart(med, med.pharmacies[0].pharmacy_id)}
-                        className="flex-1 py-1.5 rounded-xl bg-[#159B72] hover:bg-[#087653] text-[11px] font-bold text-white transition text-center"
-                      >
-                        + Add
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Inline Medicine Catalog & Pricing Section (Unified into Home) */}
-          <div id="dc-customer-med-catalog" className="space-y-5 pt-2">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-soft p-5 space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                <div className="md:col-span-8 relative">
-                  <Search className="w-4 h-4 text-[#718096] absolute left-3.5 top-1/2 transform -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchMedicine}
-                    onChange={(e) => setSearchMedicine(e.target.value)}
-                    placeholder="Search medicine by brand (e.g. Panadol, Augmentin), generic formula, or maker..."
-                  className="w-full pl-10 pr-4 py-2.5 text-xs bg-[#F7FAF9] border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#159B72]/30 focus:border-[#159B72]"
-                />
+                  );
+                })}
               </div>
-
-              <div className="md:col-span-4">
-                <select
-                  value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs bg-[#F7FAF9] border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#159B72]/30 font-medium text-[#172B35]"
-                >
-                  {categories.map(cat => (
-                    <option key={cat} value={cat}>{cat === 'ALL' ? 'All Drug Categories' : cat}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Category Chips (Flex-wrap, zero horizontal scrolling) */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {categories.map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition ${
-                    selectedCategory === cat 
-                      ? 'bg-[#159B72] text-white shadow-xs' 
-                      : 'bg-slate-100 text-[#718096] hover:bg-slate-200'
-                  }`}
-                >
-                  {cat === 'ALL' ? 'All' : cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Medicines Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredMedicines.map((med) => {
-              const minPrice = Math.min(...med.pharmacies.map(p => p.discounted_price || p.price));
-              const maxPrice = Math.max(...med.pharmacies.map(p => p.discounted_price || p.price));
-
-              return (
-                <div
-                  key={med.id}
-                  className="bg-white rounded-2xl border border-slate-200 shadow-soft hover:shadow-card-hover transition p-5 flex flex-col justify-between space-y-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
-                          {med.category}
-                        </span>
-                        <h4 className="font-black text-base text-[#172B35] mt-1">{med.name}</h4>
-                        <p className="text-xs text-[#718096] italic">{med.generic_name} • {med.strength}</p>
-                      </div>
-
-                      <button
-                        onClick={() => toggleFavorite(med.id)}
-                        className="text-slate-400 hover:text-rose-500 transition"
-                      >
-                        <Heart className={`w-4 h-4 ${favorites.includes(med.id) ? 'fill-rose-500 text-rose-500' : ''}`} />
-                      </button>
-                    </div>
-
-                    <p className="text-xs text-[#718096] line-clamp-2 leading-relaxed">
-                      {med.description}
-                    </p>
-
-                    <div className="p-3 bg-[#F7FAF9] rounded-xl space-y-2 border border-slate-100">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#718096]">Price Comparison:</span>
-                        <span className="font-bold text-[#159B72]">
-                          {minPrice === maxPrice ? `Rs ${minPrice}` : `Rs ${minPrice} - Rs ${maxPrice}`}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5 pt-1">
-                        <span className="text-[10px] uppercase font-bold text-[#718096] block">
-                          Stocked at {med.pharmacies.length} verified chemist(s):
-                        </span>
-                        {med.pharmacies.map(pharm => (
-                          <div key={pharm.pharmacy_id} className="flex items-center justify-between text-[11px] bg-white p-1.5 rounded-lg border border-slate-200/60">
-                            <div>
-                              <span className="font-semibold text-[#172B35]">{pharm.pharmacy_name}</span>
-                              <span className="text-[9px] text-[#718096] block">Batch: {pharm.batch_number}</span>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                              <span className="font-bold text-[#159B72]">Rs {pharm.discounted_price || pharm.price}</span>
-                              <button
-                                onClick={() => addToCart(med, pharm.pharmacy_id)}
-                                className="px-2 py-1 rounded bg-[#159B72] hover:bg-[#087653] text-white font-bold text-[10px] transition"
-                              >
-                                + Add
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-[10px] text-[#718096] font-medium">Mfr: {med.manufacturer}</span>
-                    <button
-                      onClick={() => setSelectedMedicine(med)}
-                      className="text-xs font-bold text-[#159B72] hover:text-[#087653]"
-                    >
-                      View Details →
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-            </div>
-          </div>
+            )}
           </div>
           )}
         </div>
