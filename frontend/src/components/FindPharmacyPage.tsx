@@ -69,7 +69,7 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
       const res = await apiClient.get(`/pharmacies/public/?${params.toString()}`);
       const data = res.data.results || res.data;
       if (Array.isArray(data)) {
-        setPharmacies(data.filter(p => p.verification_status === 'APPROVED' && p.is_active));
+        setPharmacies(data.filter(p => (p.verification_status ? p.verification_status === 'APPROVED' : true) && (p.is_active !== undefined ? p.is_active : true)));
       }
     } catch {
       setPharmacies([]);
