@@ -217,12 +217,13 @@ def bills_list_create(request):
             batch.save(update_fields=['available_stock', 'sold_stock', 'updated_at'])
 
             StockMovement.objects.create(
+                pharmacy=pharmacy,
                 batch=batch,
-                movement_type='OUTWARD_SALE',
-                quantity_delta=-unit_deduction,
+                movement_type='COUNTER_SALE',
+                quantity=-unit_deduction,
+                balance_after=batch.available_stock,
                 reference_id=bill.bill_number,
                 notes=f'POS Bill {bill.bill_number}',
-                created_by=request.user,
             )
 
             BillItem.objects.create(
@@ -246,8 +247,9 @@ def bills_list_create(request):
 
         AuditLog.objects.create(
             user=request.user,
+            pharmacy=pharmacy,
             action='POS_BILL_CREATED',
-            target_model='Bill',
+            target_type='Bill',
             target_id=str(bill.id),
             details={'bill_number': bill.bill_number, 'total_amount': float(bill.total_amount), 'payment_method': bill.payment_method},
         )
@@ -291,8 +293,9 @@ def bill_detail_edit(request, bill_id):
 
     AuditLog.objects.create(
         user=request.user,
+        pharmacy=pharmacy,
         action='POS_BILL_EDITED',
-        target_model='Bill',
+        target_type='Bill',
         target_id=str(bill.id),
         details={'bill_number': bill.bill_number, 'before': old_data},
     )
@@ -432,8 +435,9 @@ def returns_list_create(request):
 
         AuditLog.objects.create(
             user=request.user,
+            pharmacy=pharmacy,
             action='POS_RETURN_CREATED',
-            target_model='BillReturn',
+            target_type='BillReturn',
             target_id=str(bill_return.id),
             details={'return_number': bill_return.return_number, 'bill_number': bill.bill_number, 'refund_amount': float(total_refund)},
         )
@@ -474,20 +478,22 @@ def inspect_return(request, return_id):
                     batch.sold_stock = max(0, batch.sold_stock - restock_units)
                     batch.save(update_fields=['available_stock', 'sold_stock', 'updated_at'])
                     StockMovement.objects.create(
+                        pharmacy=pharmacy,
                         batch=batch,
                         movement_type='RETURN',
-                        quantity_delta=restock_units,
+                        quantity=restock_units,
+                        balance_after=batch.available_stock,
                         reference_id=ret.return_number,
                         notes=f'Approved return restock ({ret.return_number})',
-                        created_by=request.user,
                     )
                 ri.restocked = True
                 ri.save(update_fields=['restocked'])
 
         AuditLog.objects.create(
             user=request.user,
+            pharmacy=pharmacy,
             action='POS_RETURN_INSPECTED',
-            target_model='BillReturn',
+            target_type='BillReturn',
             target_id=str(ret.id),
             details={'return_number': ret.return_number, 'decision': decision},
         )
