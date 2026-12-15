@@ -10,6 +10,7 @@ interface DiscoverPageProps {
   onOpenCart: () => void;
   onNavigate: (view: string) => void;
   onOpenRegisterPharmacy: () => void;
+  hideHeader?: boolean;
 }
 
 export const DiscoverPage: React.FC<DiscoverPageProps> = ({
@@ -19,6 +20,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
   onOpenCart,
   onNavigate,
   onOpenRegisterPharmacy,
+  hideHeader = false,
 }) => {
   const [mode, setMode] = useState<'medicines' | 'pharmacies'>(initialMode);
 
@@ -29,6 +31,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
   return (
     <div className="bg-[#F4F8FB] min-h-screen">
       {/* Combined Discovery Mode Switcher */}
+      {!hideHeader && (
       <div className="bg-white border-b border-[#DCE7F0]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -76,6 +79,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {mode === 'medicines' ? (
         <FindMedicinePage

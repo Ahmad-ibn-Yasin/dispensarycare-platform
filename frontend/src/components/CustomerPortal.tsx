@@ -402,6 +402,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
           ) : (
             <DiscoverPage
               initialMode="medicines"
+              hideHeader
               onOpenCustomerLogin={() => {}}
               onOpenCart={() => setActiveTab('cart')}
               onNavigate={() => setHomeMode('pharmacies')}
