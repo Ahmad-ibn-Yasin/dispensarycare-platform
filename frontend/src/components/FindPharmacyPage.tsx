@@ -222,6 +222,28 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
                   key={pharmacy.id}
                   className="bg-white rounded-2xl border border-slate-200/80 shadow-soft hover:border-[#159B72]/30 card-interactive p-5 flex flex-col gap-3"
                 >
+                  {/* Top Status Badge */}
+                  <div className="flex items-center justify-between gap-2">
+                    {(() => {
+                      const isOpen = typeof (pharmacy as any).is_currently_open === 'boolean'
+                        ? (pharmacy as any).is_currently_open
+                        : isPharmacyOpenNow(pharmacy.opening_time, pharmacy.closing_time);
+                      return (
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${isOpen ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                          <span className={`w-2 h-2 rounded-full ${isOpen ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                          {isOpen ? 'OPEN' : 'CLOSED'}
+                        </span>
+                      );
+                    })()}
+                    {pharmacy.distance_km != null && (
+                      <span className="shrink-0 text-xs font-bold text-[#718096] bg-slate-100 px-2.5 py-1 rounded-full">
+                        {pharmacy.distance_km < 1
+                          ? `${(pharmacy.distance_km * 1000).toFixed(0)}m`
+                          : `${pharmacy.distance_km.toFixed(1)} km`}
+                      </span>
+                    )}
+                  </div>
+
                   {/* Header */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -236,13 +258,6 @@ export const FindPharmacyPage: React.FC<FindPharmacyPageProps> = ({
                         </div>
                       </div>
                     </div>
-                    {pharmacy.distance_km != null && (
-                      <span className="shrink-0 text-xs font-bold text-[#718096] bg-slate-100 px-2.5 py-1 rounded-full">
-                        {pharmacy.distance_km < 1
-                          ? `${(pharmacy.distance_km * 1000).toFixed(0)}m`
-                          : `${pharmacy.distance_km.toFixed(1)} km`}
-                      </span>
-                    )}
                   </div>
 
                   {/* Info rows */}
