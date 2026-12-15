@@ -47,11 +47,22 @@ class Pharmacy(models.Model):
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, db_index=True)
     opening_time = models.TimeField(default='08:00:00')
     closing_time = models.TimeField(default='23:00:00')
+    is_manually_open = models.BooleanField(null=True, blank=True, help_text="Null=follow schedule, True=Force Open, False=Force Closed")
+    manual_reopen_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     default_show_price_online = models.BooleanField(default=True)
     bill_prefix = models.CharField(max_length=20, default='BILL')
     invoice_header = models.TextField(blank=True, default='')
     receipt_footer = models.TextField(blank=True, default='Thank you for choosing our pharmacy!')
+    delivery_enabled = models.BooleanField(default=True)
+    delivery_fee_type = models.CharField(max_length=20, default='FREE')
+    delivery_fixed_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    delivery_per_km_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    delivery_free_above = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    delivery_min_order = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    delivery_areas_json = models.JSONField(default=list, blank=True)
+    delivery_estimated_time = models.CharField(max_length=60, blank=True, default='30-45 mins')
+    delivery_instructions = models.TextField(blank=True, default='')
     is_suspended = models.BooleanField(default=False, help_text="Platform-level suspension by Super Admin.")
     suspension_reason = models.TextField(blank=True, default='')
     verified_at = models.DateTimeField(null=True, blank=True)
@@ -76,6 +87,20 @@ class Pharmacy(models.Model):
     @property
     def is_verified(self):
         return self.verification_status == PharmacyStatus.APPROVED and not self.is_suspended
+
+    @property
+    def is_currently_open(self):
+        from django.utils import timezone
+        if self.manual_reopen_at and timezone.now() >= self.manual_reopen_at:
+            self.is_manually_open = None
+            self.manual_reopen_at = None
+            self.save(update_fields=['is_manually_open', 'manual_reopen_at'])
+        if self.is_manually_open is not None:
+            return bool(self.is_manually_open)
+        now_time = timezone.localtime().time()
+        if self.opening_time <= self.closing_time:
+            return self.opening_time <= now_time <= self.closing_time
+        return now_time >= self.opening_time or now_time <= self.closing_time
 
 
 class PharmacyRole(models.Model):

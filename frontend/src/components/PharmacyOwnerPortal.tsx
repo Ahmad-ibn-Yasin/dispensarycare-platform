@@ -463,6 +463,56 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 
       {/* Main Content */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        {/* Live Pharmacy Availability Toggle */}
+        {pharmacy && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <span className={`w-2.5 h-2.5 rounded-full ${(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+              <span className="text-sm font-bold text-[#172B35]">
+                Store Status: {(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'OPEN' : 'CLOSED'}
+              </span>
+              {pharmacy.is_manually_open !== null && pharmacy.is_manually_open !== undefined && (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-[#718096]">Manual Override</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const nextVal = !(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false));
+                  try {
+                    const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: nextVal });
+                    setPharmacy(res.data);
+                    showToast(`Pharmacy is now ${nextVal ? 'OPEN' : 'CLOSED'}.`);
+                  } catch { showToast('Failed to update availability.', 'error'); }
+                }}
+                className={`px-4 py-1.5 rounded-xl text-xs font-bold text-white transition ${
+                  (pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false))
+                    ? 'bg-[#159B72] hover:bg-[#087653]'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                {(pharmacy.is_currently_open ?? (pharmacy.is_manually_open !== false)) ? 'ON (Open) — Click to Close' : 'OFF (Closed) — Click to Open'}
+              </button>
+              {pharmacy.is_manually_open !== null && pharmacy.is_manually_open !== undefined && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await apiClient.patch('/pharmacies/my-pharmacy/', { is_manually_open: null, manual_reopen_at: null });
+                      setPharmacy(res.data);
+                      showToast('Following scheduled opening hours.');
+                    } catch { showToast('Failed to reset override.', 'error'); }
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Follow Schedule
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* 1. BILLING (DEFAULT) */}
         {activeTab === 'billing' && (
           <div className="space-y-6">
@@ -939,6 +989,36 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
               <input type="checkbox" checked={pharmacy.default_show_price_online ?? true} onChange={(e) => setPharmacy({ ...pharmacy, default_show_price_online: e.target.checked })} />
               Show medicine prices online by default
             </label>
+
+            {/* Delivery Settings & Charges */}
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <h2 className="font-bold text-base">Delivery Settings & Charges</h2>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={pharmacy.delivery_enabled ?? true} onChange={(e) => setPharmacy({ ...pharmacy, delivery_enabled: e.target.checked })} />
+                Enable home delivery for online orders
+              </label>
+              {pharmacy.delivery_enabled !== false && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <label className="text-xs text-[#718096]">Delivery Fee Rule</label>
+                    <select value={pharmacy.delivery_fee_type || 'FREE'} onChange={(e) => setPharmacy({ ...pharmacy, delivery_fee_type: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
+                      <option value="FREE">Free Delivery</option>
+                      <option value="FIXED">Fixed Charge</option>
+                      <option value="DISTANCE">Distance-Based (per km)</option>
+                      <option value="ORDER_VALUE">Order-Value Based</option>
+                      <option value="AREA">Area-Based</option>
+                    </select>
+                  </div>
+                  <div><label className="text-xs text-[#718096]">Fixed Fee (Rs.)</label><input type="number" min={0} value={pharmacy.delivery_fixed_fee ?? 0} onChange={(e) => setPharmacy({ ...pharmacy, delivery_fixed_fee: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                  <div><label className="text-xs text-[#718096]">Per-km Fee (Rs.)</label><input type="number" min={0} value={pharmacy.delivery_per_km_fee ?? 0} onChange={(e) => setPharmacy({ ...pharmacy, delivery_per_km_fee: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                  <div><label className="text-xs text-[#718096]">Minimum Order (Rs.)</label><input type="number" min={0} value={pharmacy.delivery_min_order ?? 0} onChange={(e) => setPharmacy({ ...pharmacy, delivery_min_order: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                  <div><label className="text-xs text-[#718096]">Free Delivery Above (Rs.)</label><input type="number" min={0} value={pharmacy.delivery_free_above ?? ''} onChange={(e) => setPharmacy({ ...pharmacy, delivery_free_above: e.target.value || null })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                  <div><label className="text-xs text-[#718096]">Estimated Delivery Time</label><input value={pharmacy.delivery_estimated_time || '30-45 mins'} onChange={(e) => setPharmacy({ ...pharmacy, delivery_estimated_time: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
+                  <div className="sm:col-span-2"><label className="text-xs text-[#718096]">Delivery Instructions</label><input value={pharmacy.delivery_instructions || ''} onChange={(e) => setPharmacy({ ...pharmacy, delivery_instructions: e.target.value })} placeholder="Optional delivery notes for customers" className="w-full px-3 py-2 rounded-xl border" /></div>
+                </div>
+              )}
+            </div>
+
             <button disabled={settingsSaving} type="submit" className="px-6 py-2.5 rounded-xl bg-[#159B72] text-white font-semibold hover:bg-[#087653]">
               {settingsSaving ? 'Saving...' : 'Save Settings'}
             </button>

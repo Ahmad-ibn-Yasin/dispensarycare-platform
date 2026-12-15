@@ -120,6 +120,13 @@ class OrderCreateView(APIView):
                     'subtotal': subtotal
                 })
 
+            if not pharmacy.is_currently_open:
+                transaction.set_rollback(True)
+                return Response(
+                    {'detail': f'{pharmacy.name} is currently closed and not accepting new orders.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             # Create Order in PENDING_PHONE_CONFIRMATION status
             order = Order.objects.create(
                 order_number=Order.generate_order_number(),

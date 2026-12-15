@@ -22,13 +22,6 @@ import {
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { BrandLogo } from './Navbar';
-import {
-  canInstallPwa,
-  isStandalonePwa,
-  promptPwaInstall,
-  subscribePwaState,
-} from '../utils/pwa';
-
 const ANDROID_APK_DOWNLOAD_URL =
   'https://dispensarycare.vercel.app/api/app/latest-apk/';
 
@@ -52,14 +45,6 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [didYouMean, setDidYouMean] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [pwaInstallable, setPwaInstallable] = useState<boolean>(canInstallPwa());
-  const [pwaNotice, setPwaNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    return subscribePwaState(() => {
-      setPwaInstallable(canInstallPwa());
-    });
-  }, []);
 
   useEffect(() => {
     const q = quickSearch.trim();
@@ -282,33 +267,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
                 <span>Download APK</span>
                 <Smartphone className="w-4 h-4 opacity-85" />
               </a>
-
-              {!isStandalonePwa() && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const outcome = await promptPwaInstall();
-                    if (outcome === 'ios_manual') {
-                      setPwaNotice('On Safari, tap the Share icon and choose "Add to Home Screen" to install.');
-                    } else if (outcome === 'unavailable') {
-                      setPwaNotice('Use your browser menu ("Install app" or "Add to Home Screen") to install DispensaryCare.');
-                    } else if (outcome === 'accepted') {
-                      setPwaNotice(null);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-[#EBF9F3] text-[#087653] border border-[#159B72]/30 text-xs font-bold transition shadow-xs"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#159B72]" />
-                  <span>{pwaInstallable ? 'Install Web App' : 'Install App (PWA)'}</span>
-                </button>
-              )}
             </div>
-
-            {pwaNotice && (
-              <p className="mt-2.5 text-xs font-medium text-[#087653] bg-white/95 border border-[#159B72]/20 rounded-xl px-3.5 py-2 max-w-lg shadow-xs">
-                {pwaNotice}
-              </p>
-            )}
           </div>
         </div>
       </section>

@@ -55,10 +55,25 @@ DEFAULT_PUBLIC_APK_URL = (
 
 
 def latest_apk_redirect(request):
+    import requests
+    from django.http import StreamingHttpResponse
+
     target_url = os.environ.get("LATEST_APK_URL", DEFAULT_PUBLIC_APK_URL)
-    response = HttpResponseRedirect(target_url)
-    response["Content-Disposition"] = 'attachment; filename="DispensaryCare.apk"'
-    return response
+    try:
+        upstream = requests.get(target_url, stream=True, timeout=30, allow_redirects=True)
+        upstream.raise_for_status()
+        response = StreamingHttpResponse(
+            upstream.iter_content(chunk_size=8192),
+            content_type="application/vnd.android.package-archive",
+        )
+        if "Content-Length" in upstream.headers:
+            response["Content-Length"] = upstream.headers["Content-Length"]
+        response["Content-Disposition"] = 'attachment; filename="DispensaryCare.apk"'
+        return response
+    except Exception:
+        response = HttpResponseRedirect(target_url)
+        response["Content-Disposition"] = 'attachment; filename="DispensaryCare.apk"'
+        return response
 
 
 urlpatterns = [
