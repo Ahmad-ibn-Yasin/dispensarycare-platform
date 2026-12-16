@@ -138,7 +138,9 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   // Staff & Access state
   const [employees, setEmployees] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
-  const [newEmp, setNewEmp] = useState({ first_name: '', last_name: '', email: '', password: '', role_id: '' });
+  const [newEmp, setNewEmp] = useState({ first_name: '', last_name: '', email: '', password: '', role_name: '', role_id: '' });
+  const [editingEmp, setEditingEmp] = useState<any | null>(null);
+  const [selectedRoleId, setSelectedRoleId] = useState<string>('');
   const [newRole, setNewRole] = useState({
     name: '', can_process_sales: true, can_apply_discounts: false, can_process_returns: false,
     can_approve_restock: false, can_manage_inventory: true, can_manage_orders: true,
@@ -444,7 +446,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
     e.preventDefault();
     try {
       await apiClient.post('/pharmacies/employees/', newEmp);
-      setNewEmp({ first_name: '', last_name: '', email: '', password: '', role_id: '' });
+      setNewEmp({ first_name: '', last_name: '', email: '', password: '', role_name: '', role_id: '' });
       showToast('Employee account created.');
       loadStaffAndRoles();
     } catch (err: any) { showToast(err?.response?.data?.detail || 'Failed to create employee.', 'error'); }
@@ -1148,49 +1150,168 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
             {isOwner && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <form onSubmit={createEmployee} className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3 text-xs">
-                  <h2 className="font-bold text-base">Create Employee Account</h2>
+                  <h2 className="font-bold text-base">Add Staff Account</h2>
                   <div className="grid grid-cols-2 gap-2">
                     <input required value={newEmp.first_name} onChange={(e) => setNewEmp({ ...newEmp, first_name: e.target.value })} placeholder="First Name *" className="px-3 py-2 rounded-xl border" />
-                    <input required value={newEmp.last_name} onChange={(e) => setNewEmp({ ...newEmp, last_name: e.target.value })} placeholder="Last Name *" className="px-3 py-2 rounded-xl border" />
+                    <input value={newEmp.last_name} onChange={(e) => setNewEmp({ ...newEmp, last_name: e.target.value })} placeholder="Last Name (optional)" className="px-3 py-2 rounded-xl border" />
                     <input required type="email" value={newEmp.email} onChange={(e) => setNewEmp({ ...newEmp, email: e.target.value })} placeholder="Email *" className="px-3 py-2 rounded-xl border" />
                     <input required type="password" value={newEmp.password} onChange={(e) => setNewEmp({ ...newEmp, password: e.target.value })} placeholder="Password *" className="px-3 py-2 rounded-xl border" />
                   </div>
+                  <input required value={newEmp.role_name} onChange={(e) => setNewEmp({ ...newEmp, role_name: e.target.value })} placeholder="Role Name * (e.g. Cashier, Pharmacist)" className="w-full px-3 py-2 rounded-xl border" />
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Manager', 'Pharmacist', 'Cashier', 'Inventory Manager', 'Sales Assistant', 'Custom Role'].map((sug) => (
+                      <button key={sug} type="button" onClick={() => setNewEmp({ ...newEmp, role_name: sug })} className="px-2.5 py-1 rounded-full bg-[#F0FDF8] text-[#087653] border border-[#159B72]/20 hover:bg-[#159B72] hover:text-white transition">
+                        {sug}
+                      </button>
+                    ))}
+                  </div>
                   <select value={newEmp.role_id} onChange={(e) => setNewEmp({ ...newEmp, role_id: e.target.value })} className="w-full px-3 py-2 rounded-xl border">
-                    <option value="">Select Role</option>
+                    <option value="">Assign Saved Role Permissions (optional)</option>
                     {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                   </select>
-                  <button type="submit" className="w-full py-2.5 rounded-xl bg-[#159B72] text-white font-semibold">Create Employee</button>
+                  <button type="submit" className="w-full py-2.5 rounded-xl bg-[#159B72] text-white font-semibold">Add Staff Account</button>
                 </form>
 
-                <form onSubmit={createRole} className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3 text-xs">
-                  <h2 className="font-bold text-base">Create Custom Role</h2>
+                <form onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (selectedRoleId) {
+                    try {
+                      await apiClient.patch(`/pharmacies/roles/${selectedRoleId}/`, newRole);
+                      showToast('Role updated.');
+                      loadStaffAndRoles();
+                    } catch (err: any) { showToast(err?.response?.data?.detail || 'Failed to update role.', 'error'); }
+                  } else {
+                    createRole(e);
+                  }
+                }} className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-bold text-base">Select Roles</h2>
+                    <select value={selectedRoleId} onChange={(e) => {
+                      const rid = e.target.value;
+                      setSelectedRoleId(rid);
+                      const found = roles.find((r) => String(r.id) === rid);
+                      if (found) setNewRole({ ...newRole, ...found });
+                      else setNewRole({ ...newRole, name: '' });
+                    }} className="px-2.5 py-1.5 rounded-lg border">
+                      <option value="">+ New Custom Role</option>
+                      {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    </select>
+                  </div>
                   <input required value={newRole.name} onChange={(e) => setNewRole({ ...newRole, name: e.target.value })} placeholder="Role Name *" className="w-full px-3 py-2 rounded-xl border" />
                   <div className="grid grid-cols-2 gap-2">
-                    {(['can_process_sales', 'can_apply_discounts', 'can_process_returns', 'can_approve_restock', 'can_manage_inventory', 'can_manage_orders', 'can_view_reports', 'can_export_reports', 'can_manage_suppliers', 'can_manage_purchases'] as const).map((perm) => (
+                    {(['can_process_sales', 'can_apply_discounts', 'can_process_returns', 'can_approve_restock', 'can_manage_inventory', 'can_manage_orders', 'can_view_reports', 'can_export_reports', 'can_manage_suppliers', 'can_manage_purchases', 'can_manage_employees', 'can_manage_settings'] as const).map((perm) => (
                       <label key={perm} className="flex items-center gap-2">
-                        <input type="checkbox" checked={newRole[perm]} onChange={(e) => setNewRole({ ...newRole, [perm]: e.target.checked })} />
+                        <input type="checkbox" checked={Boolean((newRole as any)[perm])} onChange={(e) => setNewRole({ ...newRole, [perm]: e.target.checked })} />
                         <span className="capitalize">{perm.replace('can_', '').replace(/_/g, ' ')}</span>
                       </label>
                     ))}
                   </div>
-                  <button type="submit" className="w-full py-2.5 rounded-xl bg-[#12A89A] text-white font-semibold">Save Custom Role</button>
+                  <button type="submit" className="w-full py-2.5 rounded-xl bg-[#12A89A] text-white font-semibold">
+                    {selectedRoleId ? 'Update Selected Role' : 'Save Custom Role'}
+                  </button>
                 </form>
               </div>
             )}
 
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 divide-y divide-slate-100 text-sm">
-              {employees.map((emp) => (
-                <div key={emp.id} className="py-3 flex justify-between items-center">
-                  <div>
-                    <p className="font-bold">{emp.first_name} {emp.last_name} ({emp.email})</p>
-                    <p className="text-xs text-[#718096]">Role: {emp.role_name || emp.role?.name || 'Staff'} Â· Status: {emp.is_active ? 'Active' : 'Inactive'}</p>
+            <div className="bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-[#718096] uppercase border-b border-slate-200">
+                  <tr>
+                    <th className="p-3">Staff Member</th>
+                    <th className="p-3">Role</th>
+                    <th className="p-3">Account</th>
+                    <th className="p-3">Session</th>
+                    <th className="p-3">Last Login</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {employees.map((emp) => (
+                    <tr key={emp.id} className="hover:bg-[#F0FDF8]/50">
+                      <td className="p-3">
+                        <p className="font-bold text-[#172B35]">{emp.first_name} {emp.last_name}</p>
+                        <p className="text-[#718096]">{emp.email}</p>
+                      </td>
+                      <td className="p-3 font-semibold">{emp.role_name || emp.role?.name || 'Staff'}</td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded-full font-semibold ${emp.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                          {emp.is_active ? 'Active' : 'Deactivated'}
+                        </span>
+                      </td>
+                      <td className="p-3">
+                        <span className={`inline-flex items-center gap-1 font-semibold ${emp.last_login ? 'text-emerald-700' : 'text-slate-500'}`}>
+                          <span className={`w-2 h-2 rounded-full ${emp.last_login ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                          {emp.last_login ? 'Online' : 'Offline'}
+                        </span>
+                      </td>
+                      <td className="p-3 text-[#718096]">{formatDateTime12h(emp.last_login)}</td>
+                      <td className="p-3 flex flex-wrap gap-1.5">
+                        {isOwner && (
+                          <>
+                            <button onClick={() => setEditingEmp({ ...emp })} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">Edit</button>
+                            <button onClick={async () => {
+                              const pw = window.prompt(`Enter new password for ${emp.email}:`);
+                              if (!pw) return;
+                              try {
+                                await apiClient.post(`/pharmacies/employees/${emp.id}/reset-password/`, { new_password: pw });
+                                showToast('Password reset successful.');
+                              } catch (err: any) { showToast(err?.response?.data?.detail || 'Password reset failed.', 'error'); }
+                            }} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">Reset PW</button>
+                            <button onClick={async () => {
+                              try {
+                                await apiClient.post(`/pharmacies/employees/${emp.id}/status/`, { is_active: !emp.is_active });
+                                showToast(`Account ${emp.is_active ? 'deactivated' : 'activated'}.`);
+                                loadStaffAndRoles();
+                              } catch { showToast('Status update failed.', 'error'); }
+                            }} className="px-2.5 py-1 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50">
+                              {emp.is_active ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <button onClick={async () => {
+                              if (!window.confirm(`Permanently delete ${emp.email}? Historical bills and audit logs will be preserved.`)) return;
+                              try {
+                                await apiClient.delete(`/pharmacies/employees/${emp.id}/`);
+                                showToast('Employee account deleted.');
+                                loadStaffAndRoles();
+                              } catch { showToast('Delete failed.', 'error'); }
+                            }} className="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">Delete</button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {editingEmp && (
+              <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 text-xs">
+                  <h3 className="font-bold text-base">Edit Staff: {editingEmp.email}</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={editingEmp.first_name || ''} onChange={(e) => setEditingEmp({ ...editingEmp, first_name: e.target.value })} placeholder="First Name" className="px-3 py-2 rounded-xl border" />
+                    <input value={editingEmp.last_name || ''} onChange={(e) => setEditingEmp({ ...editingEmp, last_name: e.target.value })} placeholder="Last Name" className="px-3 py-2 rounded-xl border" />
+                  </div>
+                  <input value={editingEmp.email || ''} onChange={(e) => setEditingEmp({ ...editingEmp, email: e.target.value })} placeholder="Email" className="w-full px-3 py-2 rounded-xl border" />
+                  <input value={editingEmp.role_name || ''} onChange={(e) => setEditingEmp({ ...editingEmp, role_name: e.target.value })} placeholder="Role Name" className="w-full px-3 py-2 rounded-xl border" />
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button onClick={() => setEditingEmp(null)} className="px-4 py-2 rounded-xl border">Cancel</button>
+                    <button onClick={async () => {
+                      try {
+                        await apiClient.patch(`/pharmacies/employees/${editingEmp.id}/`, {
+                          first_name: editingEmp.first_name, last_name: editingEmp.last_name,
+                          email: editingEmp.email, role_name: editingEmp.role_name,
+                        });
+                        showToast('Staff details updated.');
+                        setEditingEmp(null);
+                        loadStaffAndRoles();
+                      } catch (err: any) { showToast(err?.response?.data?.detail || 'Update failed.', 'error'); }
+                    }} className="px-4 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Save</button>
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
         )}
-
         {/* 6. SETTINGS */}
         {activeTab === 'settings' && pharmacy && (
           <form onSubmit={saveSettings} className="max-w-3xl bg-white rounded-2xl border border-slate-200/80 p-6 space-y-4">
