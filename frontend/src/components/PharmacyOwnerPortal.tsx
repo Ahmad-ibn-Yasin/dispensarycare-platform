@@ -117,6 +117,10 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 
   // Orders state
   const [orders, setOrders] = useState<any[]>([]);
+  const [invSearch, setInvSearch] = useState('');
+  const [invStatusFilter, setInvStatusFilter] = useState<'ALL' | 'IN_STOCK' | 'OUT_OF_STOCK' | 'LOW_STOCK'>('ALL');
+  const [invSort, setInvSort] = useState<'NAME' | 'MAX_FIRST' | 'MIN_FIRST'>('NAME');
+  const [expiryFilter, setExpiryFilter] = useState<'ALL' | '30' | '60' | '90' | 'EXPIRED'>('ALL');
 
   // Inventory state
   const [invSubTab, setInvSubTab] = useState<InventorySubTab>('medicines');
@@ -996,29 +1000,46 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="text-2xl font-bold">Inventory Management</h1>
               <div className="flex flex-wrap gap-2">
-                {(['medicines', 'batches', 'purchases', 'expiry', 'low_stock', 'suppliers'] as InventorySubTab[]).map((st) => (
-                  <button key={st} onClick={() => setInvSubTab(st)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize ${invSubTab === st ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-200'}`}>{st.replace('_', ' ')}</button>
+                {[
+                  { key: 'medicines', label: 'All Medicines' },
+                  { key: 'purchases', label: 'Batches & Purchases' },
+                  { key: 'expiry', label: 'Expiry' },
+                  { key: 'suppliers', label: 'Suppliers' },
+                ].map((st) => (
+                  <button key={st.key} onClick={() => setInvSubTab(st.key as any)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${invSubTab === st.key ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-200'}`}>{st.label}</button>
                 ))}
-                <button onClick={() => downloadCsv(invSubTab === 'batches' ? 'batches' : invSubTab === 'suppliers' ? 'suppliers' : invSubTab === 'purchases' ? 'purchases' : 'inventory')} className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold flex items-center gap-1"><Download className="w-3.5 h-3.5" /> CSV</button>
+                <button onClick={() => downloadCsv(invSubTab === 'expiry' ? 'batches' : invSubTab === 'suppliers' ? 'suppliers' : invSubTab === 'purchases' ? 'purchases' : 'inventory')} className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold flex items-center gap-1"><Download className="w-3.5 h-3.5" /> Export CSV</button>
               </div>
             </div>
 
             {invSubTab === 'medicines' && (
               <div className="space-y-4">
-                <button onClick={() => setShowAddMed(!showAddMed)} className="px-4 py-2 rounded-xl bg-[#159B72] text-white text-sm font-semibold flex items-center gap-1.5"><Plus className="w-4 h-4" /> Add Medicine</button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => setShowAddMed(!showAddMed)} className="px-4 py-2 rounded-xl bg-[#159B72] text-white text-xs font-semibold flex items-center gap-1.5"><Plus className="w-4 h-4" /> Add Medicine</button>
+                  <input value={invSearch} onChange={(e) => setInvSearch(e.target.value)} placeholder="Search name, formula, batch..." className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border bg-white text-xs" />
+                  <select value={invStatusFilter} onChange={(e) => setInvStatusFilter(e.target.value as any)} className="px-3 py-2 rounded-xl border bg-white text-xs">
+                    <option value="ALL">All Status</option>
+                    <option value="IN_STOCK">In Stock</option>
+                    <option value="LOW_STOCK">Low Stock</option>
+                    <option value="OUT_OF_STOCK">Out of Stock</option>
+                  </select>
+                  <select value={invSort} onChange={(e) => setInvSort(e.target.value as any)} className="px-3 py-2 rounded-xl border bg-white text-xs">
+                    <option value="NAME">Sort: Name</option>
+                    <option value="MAX_FIRST">Stock: Maximum First</option>
+                    <option value="MIN_FIRST">Stock: Minimum First</option>
+                  </select>
+                </div>
+
                 {showAddMed && (
                   <form onSubmit={createMedicine} className="bg-white rounded-2xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                     <input required value={newMed.name} onChange={(e) => setNewMed({ ...newMed, name: e.target.value })} placeholder="Medicine Name *" className="px-3 py-2 rounded-xl border" />
-                    <input required value={newMed.generic_name} onChange={(e) => setNewMed({ ...newMed, generic_name: e.target.value })} placeholder="Generic Name *" className="px-3 py-2 rounded-xl border" />
-                    <input value={newMed.barcode} onChange={(e) => setNewMed({ ...newMed, barcode: e.target.value })} placeholder="Barcode (optional)" className="px-3 py-2 rounded-xl border" />
-                    <input value={newMed.strength_value} onChange={(e) => setNewMed({ ...newMed, strength_value: e.target.value })} placeholder="Strength Value (optional)" className="px-3 py-2 rounded-xl border" />
+                    <input value={newMed.generic_name} onChange={(e) => setNewMed({ ...newMed, generic_name: e.target.value })} placeholder="Formula (optional)" className="px-3 py-2 rounded-xl border" />
+                    <input value={newMed.strength_value} onChange={(e) => setNewMed({ ...newMed, strength_value: e.target.value })} placeholder="Strength (optional)" className="px-3 py-2 rounded-xl border" />
                     <select value={newMed.strength_unit} onChange={(e) => setNewMed({ ...newMed, strength_unit: e.target.value })} className="px-3 py-2 rounded-xl border">
-                      {['', 'mg', 'mcg', 'g', 'ml', 'L', 'IU', '%', 'mmol'].map((u) => <option key={u} value={u}>{u || 'No Unit'}</option>)}
+                      {['', 'mg', 'mcg', 'g', 'ml', 'L', 'IU', '%', 'mmol'].map((u) => <option key={u} value={u}>{u || 'N/A'}</option>)}
                     </select>
-                    <input value={newMed.sale_unit_single} onChange={(e) => setNewMed({ ...newMed, sale_unit_single: e.target.value })} placeholder="1x1 Unit (e.g. Tablet)" className="px-3 py-2 rounded-xl border" />
-                    <input type="number" value={newMed.price_single} onChange={(e) => setNewMed({ ...newMed, price_single: e.target.value })} placeholder="1x1 Price (optional)" className="px-3 py-2 rounded-xl border" />
-                    <input value={newMed.sale_unit_pack} onChange={(e) => setNewMed({ ...newMed, sale_unit_pack: e.target.value })} placeholder="1xN Pack Unit (e.g. Strip)" className="px-3 py-2 rounded-xl border" />
-                    <input type="number" value={newMed.price_pack} onChange={(e) => setNewMed({ ...newMed, price_pack: e.target.value })} placeholder="1xN Price (optional)" className="px-3 py-2 rounded-xl border" />
+                    <input value={newMed.sale_unit_single} onChange={(e) => setNewMed({ ...newMed, sale_unit_single: e.target.value })} placeholder="Unit (e.g. Tablet)" className="px-3 py-2 rounded-xl border" />
+                    <input type="number" value={newMed.price_single} onChange={(e) => setNewMed({ ...newMed, price_single: e.target.value })} placeholder="Selling Price *" className="px-3 py-2 rounded-xl border" />
                     <button type="submit" className="sm:col-span-3 py-2.5 rounded-xl bg-[#159B72] text-white font-semibold">Save Medicine</button>
                   </form>
                 )}
@@ -1028,48 +1049,62 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                     <thead className="bg-slate-50 text-[#718096] uppercase border-b border-slate-200">
                       <tr>
                         <th className="p-3">#</th>
-                        <th className="p-3">Medicine</th>
+                        <th className="p-3">Name</th>
                         <th className="p-3">Formula</th>
                         <th className="p-3">Strength</th>
-                        <th className="p-3">Stock</th>
-                        <th className="p-3">Unit</th>
-                        <th className="p-3">Price per Item</th>
+                        <th className="p-3">Batch</th>
+                        <th className="p-3">Selling Price</th>
                         <th className="p-3">Expiry</th>
-                        <th className="p-3">Show Price to Customer</th>
+                        <th className="p-3">Total Quantity</th>
+                        <th className="p-3">Show Price</th>
                         <th className="p-3">Status</th>
                         <th className="p-3">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {medicines.map((m, idx) => {
-                        const avail = m.total_available_stock ?? 0;
-                        const firstBatch = (m.batches || []).find((b: any) => b.is_active) || (m.batches || [])[0];
-                        const statusLabel = avail <= 0 ? 'Out of Stock' : avail <= (m.min_stock_alert || 10) ? 'Low Stock' : 'In Stock';
-                        return (
-                          <tr key={m.id} className="hover:bg-[#F0FDF8]/50">
-                            <td className="p-3 text-[#718096]">{idx + 1}</td>
-                            <td className="p-3 font-bold text-[#172B35]">{m.name}</td>
-                            <td className="p-3 text-[#718096]">{m.generic_name || 'â€”'}</td>
-                            <td className="p-3">{m.strength || 'â€”'}</td>
-                            <td className="p-3 font-bold">{avail}</td>
-                            <td className="p-3">{m.stock_unit || 'Unit'}</td>
-                            <td className="p-3">{m.price_single ? `Rs.${m.price_single}` : 'â€”'}</td>
-                            <td className="p-3">{firstBatch ? firstBatch.expiry_date : 'â€”'}</td>
-                            <td className="p-3">
-                              <label className="flex items-center gap-1.5 cursor-pointer">
+                      {medicines
+                        .filter((m) => {
+                          const q = invSearch.trim().toLowerCase();
+                          const avail = m.total_available_stock ?? 0;
+                          const matchesQ = !q || (m.name || '').toLowerCase().includes(q) || (m.generic_name || '').toLowerCase().includes(q) || (m.batches || []).some((b: any) => (b.batch_number || '').toLowerCase().includes(q));
+                          const matchesStatus =
+                            invStatusFilter === 'ALL' ||
+                            (invStatusFilter === 'IN_STOCK' && avail > 0) ||
+                            (invStatusFilter === 'OUT_OF_STOCK' && avail <= 0) ||
+                            (invStatusFilter === 'LOW_STOCK' && avail > 0 && avail <= (m.min_stock_alert || 10));
+                          return matchesQ && matchesStatus;
+                        })
+                        .sort((a, b) => {
+                          if (invSort === 'MAX_FIRST') return (b.total_available_stock ?? 0) - (a.total_available_stock ?? 0);
+                          if (invSort === 'MIN_FIRST') return (a.total_available_stock ?? 0) - (b.total_available_stock ?? 0);
+                          return (a.name || '').localeCompare(b.name || '');
+                        })
+                        .map((m, idx) => {
+                          const avail = m.total_available_stock ?? 0;
+                          const firstBatch = (m.batches || []).find((b: any) => b.is_active) || (m.batches || [])[0];
+                          const statusLabel = avail <= 0 ? 'Out of Stock' : avail <= (m.min_stock_alert || 10) ? 'Low Stock' : 'In Stock';
+                          return (
+                            <tr key={m.id} className="hover:bg-[#F0FDF8]/50">
+                              <td className="p-3 text-[#718096]">{idx + 1}</td>
+                              <td className="p-3 font-bold text-[#172B35]">{m.name}</td>
+                              <td className="p-3 text-[#718096]">{m.generic_name || 'N/A'}</td>
+                              <td className="p-3">{m.strength || 'N/A'}</td>
+                              <td className="p-3">{firstBatch?.batch_number || 'N/A'}</td>
+                              <td className="p-3">{m.price_single ? `Rs.${m.price_single}` : (firstBatch?.selling_price ? `Rs.${firstBatch.selling_price}` : '—')}</td>
+                              <td className="p-3">{firstBatch ? firstBatch.expiry_date : '—'}</td>
+                              <td className="p-3 font-bold">{avail} {m.stock_unit || ''}</td>
+                              <td className="p-3">
                                 <input type="checkbox" checked={m.show_price_online !== false} onChange={async () => { await apiClient.patch(`/inventory/medicines/${m.id}/`, { show_price_online: !(m.show_price_online !== false) }); loadMedicines(); }} />
-                                <span>{m.show_price_online !== false ? 'Visible' : 'Hidden'}</span>
-                              </label>
-                            </td>
-                            <td className="p-3">
-                              <span className={`px-2 py-0.5 rounded-full font-semibold ${avail <= 0 ? 'bg-rose-50 text-rose-700' : avail <= (m.min_stock_alert || 10) ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>{statusLabel}</span>
-                            </td>
-                            <td className="p-3">
-                              <button onClick={() => setEditingMed({ ...m })} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold">Edit</button>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                              </td>
+                              <td className="p-3">
+                                <span className={`px-2 py-0.5 rounded-full font-semibold ${avail <= 0 ? 'bg-rose-50 text-rose-700' : avail <= (m.min_stock_alert || 10) ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>{statusLabel}</span>
+                              </td>
+                              <td className="p-3">
+                                <button onClick={() => setEditingMed({ ...m })} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold">Edit</button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                     </tbody>
                   </table>
                 </div>
@@ -1080,38 +1115,73 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                       <h3 className="font-bold text-base">Edit Medicine: {editingMed.name}</h3>
                       <div className="grid grid-cols-2 gap-2.5">
                         <input value={editingMed.name || ''} onChange={(e) => setEditingMed({ ...editingMed, name: e.target.value })} placeholder="Name" className="px-3 py-2 rounded-xl border" />
-                        <input value={editingMed.generic_name || ''} onChange={(e) => setEditingMed({ ...editingMed, generic_name: e.target.value })} placeholder="Generic Name" className="px-3 py-2 rounded-xl border" />
-                        <input value={editingMed.barcode || ''} onChange={(e) => setEditingMed({ ...editingMed, barcode: e.target.value })} placeholder="Barcode" className="px-3 py-2 rounded-xl border" />
-                        <input type="number" min={1} value={editingMed.pack_size || 1} onChange={(e) => setEditingMed({ ...editingMed, pack_size: Number(e.target.value) })} placeholder="N / Pack Size" className="px-3 py-2 rounded-xl border" />
-                        <input type="number" value={editingMed.price_single ?? ''} onChange={(e) => setEditingMed({ ...editingMed, price_single: e.target.value || null })} placeholder="1x1 Price" className="px-3 py-2 rounded-xl border" />
-                        <input type="number" value={editingMed.price_pack ?? ''} onChange={(e) => setEditingMed({ ...editingMed, price_pack: e.target.value || null })} placeholder="1xN Price" className="px-3 py-2 rounded-xl border" />
+                        <input value={editingMed.generic_name || ''} onChange={(e) => setEditingMed({ ...editingMed, generic_name: e.target.value })} placeholder="Formula" className="px-3 py-2 rounded-xl border" />
+                        <input value={editingMed.strength || ''} onChange={(e) => setEditingMed({ ...editingMed, strength: e.target.value })} placeholder="Strength" className="px-3 py-2 rounded-xl border" />
+                        <input type="number" value={editingMed.price_single ?? ''} onChange={(e) => setEditingMed({ ...editingMed, price_single: e.target.value || null })} placeholder="Selling Price" className="px-3 py-2 rounded-xl border" />
                       </div>
                       <div className="flex justify-end gap-2 pt-2">
                         <button onClick={() => setEditingMed(null)} className="px-4 py-2 rounded-xl border">Cancel</button>
-                        <button
-                          onClick={async () => {
-                            try {
-                              await apiClient.patch(`/inventory/medicines/${editingMed.id}/`, {
-                                name: editingMed.name,
-                                generic_name: editingMed.generic_name,
-                                barcode: editingMed.barcode,
-                                pack_size: editingMed.pack_size,
-                                price_single: editingMed.price_single,
-                                price_pack: editingMed.price_pack,
-                              });
-                              showToast('Record updated successfully.');
-                              setEditingMed(null);
-                              loadMedicines();
-                            } catch { showToast('Failed to save changes. Please try again.', 'error'); }
-                          }}
-                          className="px-4 py-2 rounded-xl bg-[#159B72] text-white font-semibold"
-                        >
-                          Save Changes
-                        </button>
+                        <button onClick={async () => {
+                          try {
+                            await apiClient.patch(`/inventory/medicines/${editingMed.id}/`, {
+                              name: editingMed.name, generic_name: editingMed.generic_name,
+                              strength: editingMed.strength, price_single: editingMed.price_single,
+                            });
+                            showToast('Record updated successfully.');
+                            setEditingMed(null);
+                            loadMedicines();
+                          } catch { showToast('Failed to save changes. Please try again.', 'error'); }
+                        }} className="px-4 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Save Changes</button>
                       </div>
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {invSubTab === 'expiry' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {(['ALL', '30', '60', '90', 'EXPIRED'] as const).map((ef) => (
+                    <button key={ef} onClick={() => setExpiryFilter(ef)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${expiryFilter === ef ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-200'}`}>
+                      {ef === 'ALL' ? 'All' : ef === 'EXPIRED' ? 'Expired' : `${ef} Days`}
+                    </button>
+                  ))}
+                </div>
+                <div className="bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[#718096] uppercase border-b border-slate-200">
+                      <tr><th className="p-3">#</th><th className="p-3">Medicine</th><th className="p-3">Batch</th><th className="p-3">Expiry Date</th><th className="p-3">Remaining Qty</th><th className="p-3">Purchase Cost</th><th className="p-3">Status</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {medicines
+                        .flatMap((m) => (m.batches || []).filter((b: any) => b.available_stock > 0).map((b: any) => ({ ...b, medicine_name: m.name })))
+                        .filter((b) => {
+                          const days = Math.ceil((new Date(b.expiry_date).getTime() - Date.now()) / 86400000);
+                          if (expiryFilter === 'EXPIRED') return days < 0;
+                          if (expiryFilter === '30') return days >= 0 && days <= 30;
+                          if (expiryFilter === '60') return days >= 0 && days <= 60;
+                          if (expiryFilter === '90') return days >= 0 && days <= 90;
+                          return true;
+                        })
+                        .sort((a, b) => new Date(a.expiry_date).getTime() - new Date(b.expiry_date).getTime())
+                        .map((b, i) => {
+                          const days = Math.ceil((new Date(b.expiry_date).getTime() - Date.now()) / 86400000);
+                          return (
+                            <tr key={b.id} className="hover:bg-[#F0FDF8]/50">
+                              <td className="p-3">{i + 1}</td>
+                              <td className="p-3 font-bold">{b.medicine_name}</td>
+                              <td className="p-3">{b.batch_number}</td>
+                              <td className="p-3">{b.expiry_date}</td>
+                              <td className="p-3 font-bold">{b.available_stock}</td>
+                              <td className="p-3">Rs. {b.purchase_price}</td>
+                              <td className="p-3"><span className={`px-2 py-0.5 rounded-full font-semibold ${days < 0 ? 'bg-rose-50 text-rose-700' : days <= 30 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>{days < 0 ? 'Expired' : `${days}d left`}</span></td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
@@ -1124,7 +1194,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   <button type="submit" className="px-3 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Add Supplier</button>
                 </form>
                 <div className="divide-y divide-slate-100 text-sm">
-                  {suppliers.map((s) => <div key={s.id} className="py-2 flex justify-between"><span>{s.name}</span><span className="text-xs text-[#718096]">{s.phone} Â· {s.license_number}</span></div>)}
+                  {suppliers.map((s) => <div key={s.id} className="py-2 flex justify-between"><span>{s.name}</span><span className="text-xs text-[#718096]">{s.phone} · {s.license_number}</span></div>)}
                 </div>
               </div>
             )}
@@ -1148,13 +1218,12 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   <button type="submit" className="px-3 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Record Purchase</button>
                 </form>
                 <div className="divide-y divide-slate-100 text-xs">
-                  {purchases.map((p) => <div key={p.id} className="py-2 flex justify-between"><span>{p.supplier_name} Â· {p.purchase_date}</span><span className="font-bold">Rs. {p.total_amount}</span></div>)}
+                  {purchases.map((p) => <div key={p.id} className="py-2 flex justify-between"><span>{p.supplier_name} · {p.purchase_date}</span><span className="font-bold">Rs. {p.total_amount}</span></div>)}
                 </div>
               </div>
             )}
           </div>
         )}
-
         {/* 5. STAFF & ACCESS */}
         {activeTab === 'staff' && (
           <div className="space-y-6">
