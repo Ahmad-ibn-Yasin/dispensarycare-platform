@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { 
   Building2, 
   ShoppingBag, 
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 import { FindPharmacyPage } from './FindPharmacyPage';
 import { DiscoverPage } from './DiscoverPage';
 import { 
@@ -81,7 +82,36 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   
   // Medicine catalog state
   const [selectedMedicine, setSelectedMedicine] = useState<MedicineItem | null>(null);
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const { cart: sharedCart, addToCart: ctxAddToCart, updateQuantity: ctxUpdateQuantity, removeFromCart: ctxRemoveFromCart, clearCart: ctxClearCart } = useCart();
+  const cart: CartItem[] = sharedCart.map((item) => ({
+    medicine: {
+      id: item.medicineId,
+      name: item.medicineName,
+      generic_name: item.genericName || item.medicineName,
+      strength: item.strength || '',
+      category: 'General',
+      description: '',
+      manufacturer: item.brand || '',
+      dosage_form: 'Tablet',
+      prescription_required: false,
+      pharmacies: [{
+        pharmacy_id: item.pharmacyId,
+        pharmacy_name: item.pharmacyName,
+        city: item.pharmacyCity || '',
+        price: item.price,
+        in_stock: item.maxStock > 0,
+        available_units: item.maxStock,
+        batch_number: item.batchNumber || '',
+        expiry_date: '',
+      }],
+    },
+    selectedPharmacyId: item.pharmacyId,
+    quantity: item.quantity,
+    batchId: item.batchId,
+  })) as any[];
+  const setCart = (updater: any) => {
+    if (Array.isArray(updater) && updater.length === 0) ctxClearCart();
+  };
 
 
   useEffect(() => {
@@ -181,36 +211,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     setConfirmPassword('');
   };
 
-  // Cart operations
-  const addToCart = (medicine: MedicineItem, pharmacyId: number) => {
-    setCart(prev => {
-      const existing = prev.find(item => item.medicine.id === medicine.id && item.selectedPharmacyId === pharmacyId);
-      if (existing) {
-        return prev.map(item => 
-          item.medicine.id === medicine.id && item.selectedPharmacyId === pharmacyId 
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      }
-      return [...prev, { medicine, selectedPharmacyId: pharmacyId, quantity: 1 }];
-    });
-  };
-
-  const updateQuantity = (medicineId: number, pharmacyId: number, delta: number) => {
-    setCart(prev => prev.map(item => {
-      if (item.medicine.id === medicineId && item.selectedPharmacyId === pharmacyId) {
-        const newQty = item.quantity + delta;
-        return newQty > 0 ? { ...item, quantity: newQty } : null;
-      }
-      return item;
-    }).filter(Boolean) as CartItem[]);
-  };
-
-  const removeFromCart = (medicineId: number, pharmacyId: number) => {
-    setCart(prev => prev.filter(item => !(item.medicine.id === medicineId && item.selectedPharmacyId === pharmacyId)));
-  };
-
-  // Cart calculation
   const cartSubtotal = cart.reduce((sum, item) => {
     const pharm = item.medicine.pharmacies.find(p => p.pharmacy_id === item.selectedPharmacyId);
     const price = pharm?.discounted_price || pharm?.price || 0;
@@ -486,7 +486,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                           </span>
                         </div>
                         <p className="text-sm text-[#64748B]">
-                          Pharmacy: <strong className="text-[#172B35]">{ord.pharmacy_name}</strong> · {createdDateStr}
+                          Pharmacy: <strong className="text-[#172B35]">{ord.pharmacy_name}</strong> Â· {createdDateStr}
                         </p>
                       </div>
 
@@ -578,7 +578,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                           onClick={() => setSelectedOrderDetails(ord)}
                           className="text-[#159B72] hover:underline font-bold text-xs"
                         >
-                          View Receipt Details →
+                          View Receipt Details â†’
                         </button>
                       </div>
                     </div>
@@ -634,14 +634,14 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                       <div className="flex items-center space-x-4 self-end sm:self-auto">
                         <div className="flex items-center space-x-2 border border-slate-200 rounded-xl p-1 bg-[#F7FAF9]">
                           <button
-                            onClick={() => updateQuantity(item.medicine.id, item.selectedPharmacyId, -1)}
+                            onClick={() => ctxUpdateQuantity((item as any).batchId, item.quantity - 1)}
                             className="p-1 rounded-lg hover:bg-slate-200 text-[#172B35]"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
                           <span className="text-xs font-bold w-6 text-center">{item.quantity}</span>
                           <button
-                            onClick={() => updateQuantity(item.medicine.id, item.selectedPharmacyId, 1)}
+                            onClick={() => ctxUpdateQuantity((item as any).batchId, item.quantity + 1)}
                             className="p-1 rounded-lg hover:bg-slate-200 text-[#172B35]"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -653,7 +653,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                         </div>
 
                         <button
-                          onClick={() => removeFromCart(item.medicine.id, item.selectedPharmacyId)}
+                          onClick={() => ctxRemoveFromCart((item as any).batchId)}
                           className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -882,7 +882,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                     type="password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                     className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#159B72]"
                   />
                 </div>
@@ -893,7 +893,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                     type="password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                     className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#159B72]"
                   />
                 </div>
@@ -904,7 +904,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                     type="password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                     className="w-full px-3 py-2 bg-[#F7FAF9] border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#159B72]"
                   />
                 </div>
@@ -1052,12 +1052,12 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                   <div key={pharm.pharmacy_id} className="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between">
                     <div>
                       <span className="font-bold text-[#172B35]">{pharm.pharmacy_name}</span>
-                      <span className="text-[10px] text-[#718096] block">Batch: {pharm.batch_number} • Exp: {pharm.expiry_date}</span>
+                      <span className="text-[10px] text-[#718096] block">Batch: {pharm.batch_number} â€¢ Exp: {pharm.expiry_date}</span>
                     </div>
                     <div className="flex items-center space-x-2">
                       <span className="font-bold text-[#159B72]">Rs {pharm.discounted_price || pharm.price}</span>
                       <button
-                        onClick={() => { addToCart(selectedMedicine, pharm.pharmacy_id); setSelectedMedicine(null); }}
+                        onClick={() => { ctxAddToCart({ medicineId: selectedMedicine.id, medicineName: selectedMedicine.name, pharmacyId: pharm.pharmacy_id, pharmacyName: pharm.pharmacy_name, batchId: pharm.pharmacy_id, price: pharm.price, maxStock: pharm.available_units || 10 }, 1); setSelectedMedicine(null); }}
                         className="px-3 py-1 rounded-lg bg-[#159B72] text-white font-bold text-[11px]"
                       >
                         Add to Cart
@@ -1137,3 +1137,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     </div>
   );
 };
+
+
+
