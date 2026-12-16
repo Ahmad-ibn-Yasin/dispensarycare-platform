@@ -173,12 +173,13 @@ def purchases_list_create(request):
                 batch.save()
 
             StockMovement.objects.create(
+                pharmacy=pharmacy,
                 batch=batch,
-                movement_type='INWARD',
-                quantity_delta=qty,
+                movement_type='PURCHASE_INWARD',
+                quantity=qty,
+                balance_after=batch.available_stock,
                 reference_id=purchase.invoice_number or f"PO-{purchase.id}",
                 notes=f'Purchase from {supplier.name if supplier else "Supplier"}',
-                created_by=request.user,
             )
 
         purchase.total_amount = total
