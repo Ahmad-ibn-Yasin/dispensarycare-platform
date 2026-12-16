@@ -904,6 +904,12 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
               </div>
             </div>
 
+                        {overview?.period && (
+              <div className="px-4 py-2.5 rounded-xl bg-[#F0FDF8] border border-[#159B72]/20 text-xs font-semibold text-[#087653] flex items-center justify-between">
+                <span>Showing {period.toUpperCase()} records: {overview.period.start_date} to {overview.period.end_date}</span>
+                <span>Low Stock: {overview.stock.low_stock_count} · Out of Stock: {overview.stock.out_of_stock_count} · Expiring Soon: {overview.stock.expiring_soon_count}</span>
+              </div>
+            )}
             {overview && (
               <>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
