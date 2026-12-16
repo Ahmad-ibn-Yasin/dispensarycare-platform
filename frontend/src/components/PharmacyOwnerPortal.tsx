@@ -974,7 +974,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                     <p className="text-xs text-[#718096]">{o.customer_name || o.customer_email} Â· {o.fulfillment_type} Â· Status: <strong>{o.status}</strong></p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {['CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED'].map((st) => (
+                    {['ACCEPT', 'PREPARE', 'READY', 'COMPLETE', 'CANCEL'].map((st) => (
                       <button key={st} onClick={() => updateOrderStatus(o.id, st)} className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs hover:bg-[#F0FDF8]">{st.replace(/_/g, ' ')}</button>
                     ))}
                   </div>
@@ -1435,6 +1435,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 };
 
 export default PharmacyOwnerPortal;
+
 
 
 
