@@ -121,6 +121,9 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   const [invStatusFilter, setInvStatusFilter] = useState<'ALL' | 'IN_STOCK' | 'OUT_OF_STOCK' | 'LOW_STOCK'>('ALL');
   const [invSort, setInvSort] = useState<'NAME' | 'MAX_FIRST' | 'MIN_FIRST'>('NAME');
   const [expiryFilter, setExpiryFilter] = useState<'ALL' | '30' | '60' | '90' | 'EXPIRED'>('ALL');
+  const [movements, setMovements] = useState<any[]>([]);
+  const [importCsvOpen, setImportCsvOpen] = useState(false);
+  const [csvRows, setCsvRows] = useState<any[]>([]);
 
   // Inventory state
   const [invSubTab, setInvSubTab] = useState<InventorySubTab>('medicines');
@@ -242,7 +245,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   useEffect(() => {
     if (activeTab === 'overview') loadOverview();
     if (activeTab === 'orders') loadOrders();
-    if (activeTab === 'inventory') { loadMedicines(); loadSuppliersPurchases(); }
+    if (activeTab === 'inventory') { loadMedicines(); loadSuppliersPurchases(); apiClient.get('/inventory/movements/').then(r => setMovements(Array.isArray(r.data) ? r.data : r.data?.results || [])).catch(() => {}); }
     if (activeTab === 'staff') loadStaffAndRoles();
   }, [activeTab, period]);
 
@@ -904,6 +907,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                     <button onClick={loadOverview} className="px-3 py-1.5 rounded-lg bg-[#159B72] text-white text-xs font-semibold">Apply</button>
                   </>
                 )}
+                <button onClick={() => setImportCsvOpen(true)} className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold">Import CSV</button>
                 <button onClick={() => downloadCsv('inventory')} className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold flex items-center gap-1"><Download className="w-3.5 h-3.5" /> Export CSV</button>
               </div>
             </div>
@@ -1004,10 +1008,12 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   { key: 'medicines', label: 'All Medicines' },
                   { key: 'purchases', label: 'Batches & Purchases' },
                   { key: 'expiry', label: 'Expiry' },
+                  { key: 'history', label: 'Stock History' },
                   { key: 'suppliers', label: 'Suppliers' },
                 ].map((st) => (
                   <button key={st.key} onClick={() => setInvSubTab(st.key as any)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${invSubTab === st.key ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-200'}`}>{st.label}</button>
                 ))}
+                <button onClick={() => setImportCsvOpen(true)} className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold">Import CSV</button>
                 <button onClick={() => downloadCsv(invSubTab === 'expiry' ? 'batches' : invSubTab === 'suppliers' ? 'suppliers' : invSubTab === 'purchases' ? 'purchases' : 'inventory')} className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold flex items-center gap-1"><Download className="w-3.5 h-3.5" /> Export CSV</button>
               </div>
             </div>
@@ -1185,6 +1191,68 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
               </div>
             )}
 
+                        {invSubTab === ('history' as any) && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-[#718096] uppercase border-b border-slate-200">
+                    <tr><th className="p-3">Date/Time</th><th className="p-3">Medicine / Batch</th><th className="p-3">Type</th><th className="p-3">Change</th><th className="p-3">Balance After</th><th className="p-3">Reference / Notes</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {movements.map((mv) => (
+                      <tr key={mv.id} className="hover:bg-[#F0FDF8]/50">
+                        <td className="p-3 text-[#718096]">{formatDateTime12h(mv.created_at)}</td>
+                        <td className="p-3 font-bold">{mv.medicine_name || 'Medicine'} ({mv.batch_number || '—'})</td>
+                        <td className="p-3">{mv.movement_type}</td>
+                        <td className={`p-3 font-bold ${mv.quantity >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{mv.quantity >= 0 ? `+${mv.quantity}` : mv.quantity}</td>
+                        <td className="p-3 font-semibold">{mv.balance_after}</td>
+                        <td className="p-3 text-[#718096]">{mv.reference_id} {mv.notes}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {importCsvOpen && (
+              <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-4 text-xs">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-base">Import Medicines CSV</h3>
+                    <button onClick={() => {
+                      const blob = new Blob(['name,generic_name,strength,stock_unit,price_single,show_price_online\nPanadol,Paracetamol,500mg,Tablet,10,true\n'], { type: 'text/csv' });
+                      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'medicines_template.csv'; a.click();
+                    }} className="px-3 py-1 rounded-lg border text-xs font-semibold">Download Template</button>
+                  </div>
+                  <input type="file" accept=".csv" onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const text = String(reader.result || '').trim();
+                      const lines = text.split(/\r?\n/).slice(1).filter(Boolean);
+                      setCsvRows(lines.map((ln) => {
+                        const [name, generic_name, strength, stock_unit, price_single, show_price_online] = ln.split(',').map(s => s?.trim() || '');
+                        return { name, generic_name, strength, stock_unit: stock_unit || 'Tablet', price_single: price_single || null, show_price_online: show_price_online !== 'false' };
+                      }));
+                    };
+                    reader.readAsText(file);
+                  }} className="w-full" />
+                  {csvRows.length > 0 && <p className="text-[#087653] font-semibold">Ready to import {csvRows.length} rows.</p>}
+                  <div className="flex justify-end gap-2">
+                    <button onClick={() => { setImportCsvOpen(false); setCsvRows([]); }} className="px-4 py-2 rounded-xl border">Cancel</button>
+                    <button onClick={async () => {
+                      let ok = 0;
+                      for (const r of csvRows) {
+                        if (!r.name) continue;
+                        try { await apiClient.post('/inventory/medicines/', r); ok++; } catch { /* skip */ }
+                      }
+                      showToast(`Imported ${ok} medicines.`);
+                      setImportCsvOpen(false); setCsvRows([]); loadMedicines();
+                    }} className="px-4 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Import</button>
+                  </div>
+                </div>
+              </div>
+            )}
             {invSubTab === 'suppliers' && (
               <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
                 <form onSubmit={createSupplier} className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
