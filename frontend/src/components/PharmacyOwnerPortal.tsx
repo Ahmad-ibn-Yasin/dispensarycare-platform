@@ -1,17 +1,15 @@
-import React, { useEffect, useState, useMemo } from 'react';
+﻿import React, { useEffect, useState, useMemo } from 'react';
 import {
-  Search, Plus, Trash2, Printer, RotateCcw,
-  Download, ShieldCheck
+  Search, Plus, Trash2, Printer, Download, ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import apiClient from '../api/client';
 
 type TabKey = 'billing' | 'overview' | 'orders' | 'inventory' | 'staff' | 'settings';
 type InventorySubTab = 'medicines' | 'batches' | 'purchases' | 'expiry' | 'low_stock' | 'suppliers';
-type BillingSubTab = 'queue_history' | 'returns';
 
 const formatDateTime12h = (iso?: string | null) => {
-  if (!iso) return '—';
+  if (!iso) return 'â€”';
   const d = new Date(iso);
   return d.toLocaleString('en-US', {
     month: 'short', day: 'numeric', year: 'numeric',
@@ -46,6 +44,10 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'JAZZCASH' | 'EASYPAISA' | 'BANK_TRANSFER'>('CASH');
   const [paymentRef, setPaymentRef] = useState('');
   const [billDiscount, setBillDiscount] = useState<string>('0');
+  const [discountType, setDiscountType] = useState<'FIXED' | 'PERCENT'>('FIXED');
+  const [cashReceived, setCashReceived] = useState<string>('');
+  const [accountReceived, setAccountReceived] = useState<string>('');
+  const [billSubmitting, setBillSubmitting] = useState(false);
   const [bills, setBills] = useState<any[]>([]);
   const [billSearch, setBillSearch] = useState('');
   const [returns, setReturns] = useState<any[]>([]);
@@ -54,29 +56,55 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   const [returnCondition, setReturnCondition] = useState<'GOOD' | 'OPENED' | 'DAMAGED' | 'EXPIRED'>('GOOD');
   const [returnQtys, setReturnQtys] = useState<Record<number, number>>({});
   const [previewBill, setPreviewBill] = useState<any | null>(null);
-  const [billingSubTab, setBillingSubTab] = useState<BillingSubTab>('queue_history');
-  const [printQueue, setPrintQueue] = useState<any[]>([]);
+  const [billingModal, setBillingModal] = useState<'none' | 'bill_history' | 'return_history' | 'ledger' | 'daily_closing'>('none');
+  const [ledgerData, setLedgerData] = useState<any>(null);
+  const [closingData, setClosingData] = useState<any>(null);
+  const [actualCashInput, setActualCashInput] = useState('');
+  const [closingNotes, setClosingNotes] = useState('');
   const [editingMed, setEditingMed] = useState<any | null>(null);
 
-  const loadPrintQueue = async () => {
+  const loadLedger = async () => {
     try {
-      const res = await apiClient.get('/sales/print-queue/');
-      setPrintQueue(res.data || []);
+      const res = await apiClient.get('/sales/ledger/');
+      setLedgerData(res.data);
     } catch { /* ignore */ }
   };
 
-  const removeFromPrintQueue = async (queueId: number) => {
+  const loadDailyClosing = async () => {
     try {
-      await apiClient.delete(`/sales/print-queue/${queueId}/`);
-      loadPrintQueue();
-    } catch { showToast('Failed to remove from queue.', 'error'); }
+      const res = await apiClient.get('/sales/daily-closing/');
+      setClosingData(res.data);
+    } catch { /* ignore */ }
   };
 
-  const markQueuePrinted = async (queueId: number) => {
-    try {
-      await apiClient.post(`/sales/print-queue/${queueId}/`);
-      loadPrintQueue();
-    } catch { /* ignore */ }
+  const print80mmReceipt = (bill: any) => {
+    const win = window.open('', '_blank', 'width=340,height=600');
+    if (!win) return;
+    const rows = (bill.items || []).map((it: any, i: number) =>
+      `<tr><td>${i + 1}</td><td>${it.medicine_name}</td><td style="text-align:right">${it.quantity}</td><td style="text-align:right">${Number(it.line_total).toFixed(2)}</td></tr>`
+    ).join('');
+    win.document.write(`<!doctype html><html><head><title>${bill.bill_number}</title><style>@page{size:80mm auto;margin:4mm}body{font-family:monospace;font-size:12px;width:72mm;margin:0 auto;color:#000}h2,p{margin:2px 0;text-align:center}table{width:100%;border-collapse:collapse;margin:6px 0}th,td{padding:2px 0;font-size:11px}th{border-bottom:1px dashed #000;text-align:left}.line{border-top:1px dashed #000;margin:4px 0}.row{display:flex;justify-content:space-between;font-size:11px}</style></head><body>
+      <h2>${pharmacy?.name || 'DispensaryCare'}</h2>
+      <p>${pharmacy?.phone_number || ''}</p>
+      <p>${pharmacy?.address || ''}</p>
+      <div class="line"></div>
+      <div class="row"><span>Bill: ${bill.bill_number}</span><span>${formatDateTime12h(bill.created_at)}</span></div>
+      ${bill.customer_name ? `<div class="row"><span>Patient: ${bill.customer_name}</span><span>${bill.customer_phone || ''}</span></div>` : ''}
+      <table><thead><tr><th>#</th><th>Medicine</th><th style="text-align:right">Qty</th><th style="text-align:right">Price</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="line"></div>
+      <div class="row"><span>Subtotal</span><span>Rs. ${Number(bill.subtotal).toFixed(2)}</span></div>
+      <div class="row"><span>Discount</span><span>Rs. ${Number(bill.discount_amount).toFixed(2)}</span></div>
+      <div class="row" style="font-weight:bold;font-size:13px"><span>Total</span><span>Rs. ${Number(bill.total_amount).toFixed(2)}</span></div>
+      <div class="row"><span>Cash Received</span><span>Rs. ${Number(bill.cash_received || 0).toFixed(2)}</span></div>
+      <div class="row"><span>Account Received</span><span>Rs. ${Number(bill.account_received || 0).toFixed(2)}</span></div>
+      <div class="row"><span>Total Received</span><span>Rs. ${Number(bill.total_received || bill.total_amount).toFixed(2)}</span></div>
+      <div class="row"><span>Change</span><span>Rs. ${Number(bill.change_amount || 0).toFixed(2)}</span></div>
+      <div class="line"></div>
+      <p>${pharmacy?.receipt_footer || 'Thank you!'}</p>
+    </body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => { win.print(); }, 200);
   };
 
   // Overview state
@@ -197,7 +225,6 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
     loadPharmacy();
     loadMedicines();
     loadBillsAndReturns();
-    loadPrintQueue();
   }, []);
 
   useEffect(() => {
@@ -252,20 +279,34 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   };
 
   const cartSubtotal = cart.reduce((s, i) => s + Math.max(0, i.unit_price * i.quantity - (i.discount_amount || 0)), 0);
-  const cartTotal = Math.max(0, cartSubtotal - Number(billDiscount || 0));
+  const discVal = Number(billDiscount || 0);
+  const computedDiscount = pharmacy?.allow_bill_discounts === false
+    ? 0
+    : (discountType === 'PERCENT' ? (cartSubtotal * discVal) / 100 : discVal);
+  const cartTotal = Math.max(0, cartSubtotal - computedDiscount);
+  const cashRecNum = Number(cashReceived || 0);
+  const accRecNum = Number(accountReceived || 0);
+  const totalRecNum = cashRecNum + accRecNum;
+  const changeNum = Math.max(0, totalRecNum - cartTotal);
 
-  const finalizeBill = async () => {
+  const finalizeBill = async (shouldPrint: boolean) => {
+    if (billSubmitting) return;
     if (cart.length === 0) return showToast('Add at least one medicine to the bill.', 'error');
-    if (paymentMethod !== 'CASH' && !paymentRef.trim()) {
-      return showToast(`Transaction reference is required for ${paymentMethod}.`, 'error');
+    if (totalRecNum < cartTotal) {
+      return showToast(`Total received (Rs. ${totalRecNum.toFixed(2)}) is less than bill total (Rs. ${cartTotal.toFixed(2)}).`, 'error');
     }
+    setBillSubmitting(true);
     try {
       const res = await apiClient.post('/sales/bills/', {
         customer_name: customerName,
         customer_phone: customerPhone,
-        payment_method: paymentMethod,
+        payment_method: accRecNum > 0 && cashRecNum === 0 ? paymentMethod : 'CASH',
         payment_reference: paymentRef,
-        discount_amount: Number(billDiscount || 0),
+        discount_type: discountType,
+        discount_value: discVal,
+        discount_amount: computedDiscount,
+        cash_received: cashRecNum,
+        account_received: accRecNum,
         items: cart.map((c) => ({
           medicine_id: c.medicine_id,
           unit_type: c.unit_type,
@@ -275,17 +316,21 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
         })),
       });
       setPreviewBill(res.data);
-      loadPrintQueue();
       setCart([]);
       setCustomerName('');
       setCustomerPhone('');
       setPaymentRef('');
       setBillDiscount('0');
-      showToast(`Bill ${res.data.bill_number} finalized and added to Print Queue!`);
+      setCashReceived('');
+      setAccountReceived('');
+      showToast(`Bill ${res.data.bill_number} saved!`);
       loadBillsAndReturns();
       loadMedicines();
+      if (shouldPrint) print80mmReceipt(res.data);
     } catch (err: any) {
-      showToast(err?.response?.data?.detail || 'Failed to finalize bill.', 'error');
+      showToast(err?.response?.data?.detail || 'Failed to save bill.', 'error');
+    } finally {
+      setBillSubmitting(false);
     }
   };
 
@@ -520,17 +565,17 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="text-2xl font-bold text-[#172B35]">Counter Billing</h1>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => setBillingSubTab('queue_history')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${billingSubTab === 'queue_history' ? 'bg-[#159B72] text-white' : 'bg-white border border-slate-200 text-[#172B35]'}`}
-                >
-                  Bill Queue / History ({printQueue.length})
+                <button onClick={() => { loadBillsAndReturns(); setBillingModal('bill_history'); }} className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50">
+                  Bill History ({bills.length})
                 </button>
-                <button
-                  onClick={() => setBillingSubTab('returns')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${billingSubTab === 'returns' ? 'bg-rose-600 text-white' : 'bg-white border border-rose-200 text-rose-700'}`}
-                >
-                  Medicine Returns ({returns.length})
+                <button onClick={() => { loadBillsAndReturns(); setBillingModal('return_history'); }} className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100">
+                  Return History ({returns.length})
+                </button>
+                <button onClick={() => { loadLedger(); setBillingModal('ledger'); }} className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50">
+                  Cash & Account Ledger
+                </button>
+                <button onClick={() => { loadDailyClosing(); setBillingModal('daily_closing'); }} className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#159B72] text-white hover:bg-[#087653]">
+                  Daily Closing
                 </button>
               </div>
             </div>
@@ -559,8 +604,8 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                         <div>
                           <p className="font-semibold text-sm text-[#172B35]">{med.name} {med.strength ? <span className="text-xs text-[#718096]">({med.strength})</span> : null}</p>
                           <p className="text-xs text-[#718096]">
-                            {med.generic_name} · Stock: <strong className={avail <= (med.min_stock_alert || 10) ? 'text-amber-600' : 'text-[#087653]'}>{avail}</strong>
-                            {batch ? ` · Batch ${batch.batch_number} (Exp ${batch.expiry_date})` : ''}
+                            {med.generic_name} Â· Stock: <strong className={avail <= (med.min_stock_alert || 10) ? 'text-amber-600' : 'text-[#087653]'}>{avail}</strong>
+                            {batch ? ` Â· Batch ${batch.batch_number} (Exp ${batch.expiry_date})` : ''}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -608,27 +653,53 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
-                  <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as any)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm">
-                    <option value="CASH">Cash</option>
-                    <option value="JAZZCASH">JazzCash</option>
-                    <option value="EASYPAISA">Easypaisa</option>
-                    <option value="BANK_TRANSFER">Bank Transfer</option>
-                  </select>
-                  <input type="number" min={0} value={billDiscount} onChange={(e) => setBillDiscount(e.target.value)} placeholder="Discount (Rs.)" className="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-                </div>
-                {paymentMethod !== 'CASH' && (
-                  <input value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder={`${paymentMethod} Transaction Reference *`} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                {pharmacy?.allow_bill_discounts !== false && (
+                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                    <select value={discountType} onChange={(e) => setDiscountType(e.target.value as any)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                      <option value="FIXED">Fixed Discount (Rs.)</option>
+                      <option value="PERCENT">Percentage Discount (%)</option>
+                    </select>
+                    <input type="number" min={0} value={billDiscount} onChange={(e) => setBillDiscount(e.target.value)} placeholder="Discount" className="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                  </div>
                 )}
 
-                <div className="flex items-center justify-between text-sm pt-2 border-t border-slate-100">
-                  <span className="text-[#718096]">Subtotal: Rs. {cartSubtotal.toFixed(2)}</span>
-                  <span className="text-lg font-bold text-[#087653]">Total: Rs. {cartTotal.toFixed(2)}</span>
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="text-[11px] text-[#718096]">Cash Received (Rs.)</label>
+                    <input type="number" min={0} value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} placeholder="0.00" className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#718096]">Account Received (Rs.)</label>
+                    <input type="number" min={0} value={accountReceived} onChange={(e) => setAccountReceived(e.target.value)} placeholder="0.00" className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                  </div>
+                </div>
+                {accRecNum > 0 && (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as any)} className="px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                      <option value="JAZZCASH">JazzCash</option>
+                      <option value="EASYPAISA">Easypaisa</option>
+                      <option value="BANK_TRANSFER">Bank Transfer</option>
+                    </select>
+                    <input value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder="Transaction Ref (optional)" className="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                  </div>
+                )}
+
+                <div className="space-y-1 text-xs pt-2 border-t border-slate-100">
+                  <div className="flex justify-between"><span className="text-[#718096]">Subtotal</span><span>Rs. {cartSubtotal.toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span className="text-[#718096]">Discount</span><span>- Rs. {computedDiscount.toFixed(2)}</span></div>
+                  <div className="flex justify-between text-base font-bold text-[#087653]"><span>Bill Total</span><span>Rs. {cartTotal.toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span className="text-[#718096]">Total Received</span><span>Rs. {totalRecNum.toFixed(2)}</span></div>
+                  <div className="flex justify-between font-bold text-[#172B35]"><span>Change / Return</span><span>Rs. {changeNum.toFixed(2)}</span></div>
                 </div>
 
-                <button onClick={finalizeBill} className="w-full py-3 rounded-xl bg-[#159B72] text-white font-semibold hover:bg-[#087653] transition">
-                  Add to Print Queue
-                </button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button disabled={billSubmitting} onClick={() => finalizeBill(false)} className="w-full py-3 rounded-xl bg-slate-800 text-white font-semibold hover:bg-slate-900 transition disabled:opacity-50">
+                    {billSubmitting ? 'Saving...' : 'Save'}
+                  </button>
+                  <button disabled={billSubmitting} onClick={() => finalizeBill(true)} className="w-full py-3 rounded-xl bg-[#159B72] text-white font-semibold hover:bg-[#087653] transition disabled:opacity-50">
+                    {billSubmitting ? 'Saving...' : 'Print'}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -642,7 +713,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                     <button onClick={() => setPreviewBill(null)} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs">Close</button>
                   </div>
                 </div>
-                <p className="text-xs text-[#718096]">Customer: {previewBill.customer_name || 'Walk-in'} · Payment: {previewBill.payment_method} {previewBill.payment_reference ? `(${previewBill.payment_reference})` : ''}</p>
+                <p className="text-xs text-[#718096]">Customer: {previewBill.customer_name || 'Walk-in'} Â· Payment: {previewBill.payment_method} {previewBill.payment_reference ? `(${previewBill.payment_reference})` : ''}</p>
                 <div className="text-xs divide-y divide-slate-100">
                   {previewBill.items?.map((i: any) => (
                     <div key={i.id} className="py-1.5 flex justify-between">
@@ -656,108 +727,155 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
             )}
 
             {/* Print Queue */}
-            {printQueue.length > 0 && (
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-bold text-lg">Print Queue ({printQueue.length})</h2>
-                </div>
-                <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto text-xs">
-                  {printQueue.map((qb) => (
-                    <div key={qb.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="font-bold">{qb.bill_number}</span> · Rs. {qb.bill?.total_amount ?? 0} · {formatDateTime12h(qb.added_at)} · <span className="text-[#087653] font-semibold">{qb.status}</span>
+            {/* Bill History Modal */}
+            {billingModal === 'bill_history' && (
+              <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-bold text-lg">Bill History</h2>
+                    <button onClick={() => setBillingModal('none')} className="px-3 py-1 rounded-lg border text-xs">Close</button>
+                  </div>
+                  <div className="flex gap-2">
+                    <input value={billSearch} onChange={(e) => setBillSearch(e.target.value)} placeholder="Search bill #, customer..." className="flex-1 px-3 py-2 rounded-xl border text-xs" />
+                    <button onClick={loadBillsAndReturns} className="px-4 py-2 rounded-xl bg-[#159B72] text-white text-xs font-semibold">Search</button>
+                  </div>
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {bills.map((b) => (
+                      <div key={b.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold">{b.bill_number} · <span className="text-[#087653]">Rs. {b.total_amount}</span> · <span className="px-2 py-0.5 rounded-full bg-slate-100">{b.status}</span></p>
+                          <p className="text-[#718096]">{b.customer_name || 'Walk-in'} · {b.created_by_name} · {formatDateTime12h(b.created_at)}</p>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <button onClick={() => print80mmReceipt(b)} className="px-2.5 py-1 rounded-lg bg-[#159B72] text-white font-semibold">Print 80mm</button>
+                          {b.status !== 'CANCELLED' && (
+                            <>
+                              <button onClick={() => { setSelectedBillForReturn(b); setReturnQtys({}); setBillingModal('return_history'); }} className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">Return</button>
+                              <button onClick={async () => {
+                                const reason = window.prompt('Reason for cancelling this bill?');
+                                if (!reason) return;
+                                try {
+                                  await apiClient.post(`/sales/bills/${b.id}/cancel/`, { reason });
+                                  showToast(`Bill ${b.bill_number} cancelled.`);
+                                  loadBillsAndReturns();
+                                  loadMedicines();
+                                } catch (err: any) { showToast(err?.response?.data?.detail || 'Cancel failed.', 'error'); }
+                              }} className="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600">Cancel</button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex gap-1.5">
-                        <button onClick={() => setPreviewBill(qb.bill)} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">View</button>
-                        <button onClick={() => { setPreviewBill(qb.bill); markQueuePrinted(qb.id); setTimeout(() => window.print(), 150); }} className="px-2.5 py-1 rounded-lg bg-[#159B72] text-white font-semibold">Print Now</button>
-                        <button onClick={() => removeFromPrintQueue(qb.id)} className="px-2.5 py-1 rounded-lg text-rose-600 border border-rose-200 hover:bg-rose-50">Remove</button>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Sequential Bill History & Returns */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-bold text-lg">Bill History</h2>
-                  <div className="flex gap-2">
-                    <input value={billSearch} onChange={(e) => setBillSearch(e.target.value)} placeholder="Search bill #, customer..." className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs" />
-                    <button onClick={loadBillsAndReturns} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold">Search</button>
+            {/* Return History Modal */}
+            {billingModal === 'return_history' && (
+              <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-bold text-lg text-rose-800">Return History</h2>
+                    <button onClick={() => setBillingModal('none')} className="px-3 py-1 rounded-lg border text-xs">Close</button>
                   </div>
-                </div>
-                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                  {bills.map((b) => (
-                    <div key={b.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                      <div>
-                        <p className="font-bold">{b.bill_number} · <span className="text-[#087653]">Rs. {b.total_amount}</span></p>
-                        <p className="text-[#718096]">{b.customer_name || 'Walk-in'} · {b.payment_method} · {new Date(b.created_at).toLocaleDateString()}</p>
+                  {selectedBillForReturn && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2 text-xs">
+                      <p className="font-bold text-rose-900">Return from {selectedBillForReturn.bill_number}</p>
+                      {selectedBillForReturn.items?.map((bi: any) => (
+                        <div key={bi.id} className="flex items-center justify-between">
+                          <span>{bi.medicine_name} (Sold: {bi.quantity}, Returned: {bi.returned_quantity})</span>
+                          <input type="number" min={0} max={bi.quantity - bi.returned_quantity} value={returnQtys[bi.id] || 0} onChange={(e) => setReturnQtys(prev => ({ ...prev, [bi.id]: Number(e.target.value) }))} className="w-16 px-2 py-1 rounded border bg-white" />
+                        </div>
+                      ))}
+                      <div className="grid grid-cols-2 gap-2">
+                        <input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Return reason *" className="px-2.5 py-1.5 rounded border bg-white" />
+                        <select value={returnCondition} onChange={(e) => setReturnCondition(e.target.value as any)} className="px-2.5 py-1.5 rounded border bg-white">
+                          <option value="GOOD">Good / Sealed</option><option value="OPENED">Opened</option><option value="DAMAGED">Damaged</option><option value="EXPIRED">Expired</option>
+                        </select>
                       </div>
-                      <div className="flex gap-1.5">
-                        <button onClick={() => setPreviewBill(b)} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">View/Print</button>
-                        <button onClick={() => { setSelectedBillForReturn(b); setReturnQtys({}); }} className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 flex items-center gap-1"><RotateCcw className="w-3 h-3" /> Return</button>
+                      <div className="flex gap-2">
+                        <button onClick={submitReturn} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold">Submit Return</button>
+                        <button onClick={() => setSelectedBillForReturn(null)} className="px-3 py-1.5 rounded-lg border bg-white">Cancel</button>
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Returns History (Highlighted in Red/Pink) */}
-              <div className="bg-white rounded-2xl border border-rose-200 p-5 space-y-3">
-                <h2 className="font-bold text-lg text-rose-800">Medicine Returns</h2>
-                {selectedBillForReturn && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2 text-xs">
-                    <p className="font-bold text-rose-900">Return from {selectedBillForReturn.bill_number}</p>
-                    {selectedBillForReturn.items?.map((bi: any) => (
-                      <div key={bi.id} className="flex items-center justify-between">
-                        <span>{bi.medicine_name} (Sold: {bi.quantity}, Returned: {bi.returned_quantity})</span>
-                        <input
-                          type="number" min={0} max={bi.quantity - bi.returned_quantity}
-                          value={returnQtys[bi.id] || 0}
-                          onChange={(e) => setReturnQtys(prev => ({ ...prev, [bi.id]: Number(e.target.value) }))}
-                          className="w-16 px-2 py-1 rounded border border-rose-200 bg-white"
-                        />
+                  )}
+                  <div className="space-y-2 text-xs">
+                    {returns.map((r) => (
+                      <div key={r.id} className="p-3 rounded-xl bg-rose-50/80 border border-rose-200 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-rose-900">{r.return_number} (Bill {r.original_bill_number}) · Refund: Rs. {r.refund_amount}</p>
+                          <p className="text-rose-700">{r.reason} · {r.condition} · <strong>{r.inspection_status}</strong> · {formatDateTime12h(r.created_at)}</p>
+                        </div>
+                        {r.inspection_status === 'PENDING' && (
+                          <div className="flex gap-1.5">
+                            <button onClick={() => inspectReturn(r.id, 'APPROVED_RESTOCK')} className="px-2 py-1 rounded bg-[#159B72] text-white font-semibold">Approve Restock</button>
+                            <button onClick={() => inspectReturn(r.id, 'QUARANTINED')} className="px-2 py-1 rounded bg-amber-600 text-white font-semibold">Quarantine</button>
+                          </div>
+                        )}
                       </div>
                     ))}
-                    <div className="grid grid-cols-2 gap-2">
-                      <input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Return reason *" className="px-2.5 py-1.5 rounded border border-rose-200 bg-white" />
-                      <select value={returnCondition} onChange={(e) => setReturnCondition(e.target.value as any)} className="px-2.5 py-1.5 rounded border border-rose-200 bg-white">
-                        <option value="GOOD">Good / Sealed</option>
-                        <option value="OPENED">Opened</option>
-                        <option value="DAMAGED">Damaged</option>
-                        <option value="EXPIRED">Expired</option>
-                      </select>
-                    </div>
-                    <div className="flex gap-2">
-                      <button onClick={submitReturn} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold">Submit Return</button>
-                      <button onClick={() => setSelectedBillForReturn(null)} className="px-3 py-1.5 rounded-lg border border-rose-200 bg-white">Cancel</button>
-                    </div>
                   </div>
-                )}
-
-                <div className="space-y-2 max-h-72 overflow-y-auto">
-                  {returns.map((r) => (
-                    <div key={r.id} className="p-3 rounded-xl bg-rose-50/80 border border-rose-200 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-rose-900">{r.return_number} (Bill {r.original_bill_number}) · Refund: Rs. {r.refund_amount}</p>
-                        <p className="text-rose-700">{r.reason} · Condition: {r.condition} · Status: <strong>{r.inspection_status}</strong></p>
-                      </div>
-                      {r.inspection_status === 'PENDING' && (
-                        <div className="flex gap-1.5">
-                          <button onClick={() => inspectReturn(r.id, 'APPROVED_RESTOCK')} className="px-2 py-1 rounded bg-[#159B72] text-white font-semibold">Approve Restock</button>
-                          <button onClick={() => inspectReturn(r.id, 'QUARANTINED')} className="px-2 py-1 rounded bg-amber-600 text-white font-semibold">Quarantine</button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
                 </div>
               </div>
-            </div>
+            )}
+
+            {/* Cash & Account Ledger Modal */}
+            {billingModal === 'ledger' && ledgerData && (
+              <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-bold text-lg">Cash & Account Ledger</h2>
+                    <button onClick={() => setBillingModal('none')} className="px-3 py-1 rounded-lg border text-xs">Close</button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><p className="text-[#718096]">Cash Balance</p><p className="text-base font-bold text-emerald-800">Rs. {ledgerData.cash.balance}</p></div>
+                    <div className="p-3 rounded-xl bg-sky-50 border border-sky-200"><p className="text-[#718096]">Account Balance</p><p className="text-base font-bold text-sky-800">Rs. {ledgerData.account.balance}</p></div>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200"><p className="text-[#718096]">Overall Balance</p><p className="text-base font-bold text-[#172B35]">Rs. {ledgerData.overall.balance}</p></div>
+                  </div>
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {ledgerData.entries?.map((e: any) => (
+                      <div key={e.id} className="py-2 flex justify-between">
+                        <span><strong>{e.channel}</strong> · {e.description} ({formatDateTime12h(e.created_at)})</span>
+                        <span className={e.entry_type === 'ADDITION' ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>{e.entry_type === 'ADDITION' ? '+' : '-'} Rs. {e.amount}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Daily Closing Modal */}
+            {billingModal === 'daily_closing' && closingData && (
+              <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4 text-xs">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-bold text-lg">Daily Closing ({closingData.today.closing_date})</h2>
+                    <button onClick={() => setBillingModal('none')} className="px-3 py-1 rounded-lg border">Close</button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="p-3 rounded-xl bg-slate-50">Opening Cash: <strong>Rs. {closingData.today.opening_cash}</strong></div>
+                    <div className="p-3 rounded-xl bg-slate-50">Expected Cash: <strong>Rs. {closingData.today.expected_cash}</strong></div>
+                    <div className="p-3 rounded-xl bg-slate-50">Cash Additions: <strong>Rs. {closingData.today.cash_additions}</strong></div>
+                    <div className="p-3 rounded-xl bg-slate-50">Account Balance: <strong>Rs. {closingData.today.account_balance}</strong></div>
+                  </div>
+                  <div className="space-y-2">
+                    <input type="number" value={actualCashInput} onChange={(e) => setActualCashInput(e.target.value)} placeholder="Actual Physical Cash Counted (Rs.)" className="w-full px-3 py-2 rounded-xl border" />
+                    <input value={closingNotes} onChange={(e) => setClosingNotes(e.target.value)} placeholder="Closing notes (optional)" className="w-full px-3 py-2 rounded-xl border" />
+                    <button onClick={async () => {
+                      try {
+                        await apiClient.post('/sales/daily-closing/', { actual_cash: Number(actualCashInput || 0), notes: closingNotes });
+                        showToast('Daily closing recorded.');
+                        setActualCashInput(''); setClosingNotes('');
+                        loadDailyClosing();
+                      } catch { showToast('Failed to record daily closing.', 'error'); }
+                    }} className="w-full py-2.5 rounded-xl bg-[#159B72] text-white font-semibold">Submit Daily Closing</button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
-
         {/* 2. OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
@@ -804,7 +922,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                     {overview.top_medicines?.map((m: any) => (
                       <div key={m.name} className="flex justify-between text-sm py-1 border-b border-slate-100">
                         <span>{m.name}</span>
-                        <span className="font-semibold">{m.qty_sold} sold · Rs. {m.revenue}</span>
+                        <span className="font-semibold">{m.qty_sold} sold Â· Rs. {m.revenue}</span>
                       </div>
                     ))}
                   </div>
@@ -844,8 +962,8 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
               ) : orders.map((o) => (
                 <div key={o.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-bold text-sm">Order #{o.order_number || o.id} · Rs. {o.total_amount}</p>
-                    <p className="text-xs text-[#718096]">{o.customer_name || o.customer_email} · {o.fulfillment_type} · Status: <strong>{o.status}</strong></p>
+                    <p className="font-bold text-sm">Order #{o.order_number || o.id} Â· Rs. {o.total_amount}</p>
+                    <p className="text-xs text-[#718096]">{o.customer_name || o.customer_email} Â· {o.fulfillment_type} Â· Status: <strong>{o.status}</strong></p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {['CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED'].map((st) => (
@@ -917,12 +1035,12 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                           <tr key={m.id} className="hover:bg-[#F0FDF8]/50">
                             <td className="p-3 text-[#718096]">{idx + 1}</td>
                             <td className="p-3 font-bold text-[#172B35]">{m.name}</td>
-                            <td className="p-3 text-[#718096]">{m.generic_name || '—'}</td>
-                            <td className="p-3">{m.strength || '—'}</td>
+                            <td className="p-3 text-[#718096]">{m.generic_name || 'â€”'}</td>
+                            <td className="p-3">{m.strength || 'â€”'}</td>
                             <td className="p-3 font-bold">{avail}</td>
                             <td className="p-3">{m.stock_unit || 'Unit'}</td>
-                            <td className="p-3">{m.price_single ? `Rs.${m.price_single}` : '—'}</td>
-                            <td className="p-3">{firstBatch ? firstBatch.expiry_date : '—'}</td>
+                            <td className="p-3">{m.price_single ? `Rs.${m.price_single}` : 'â€”'}</td>
+                            <td className="p-3">{firstBatch ? firstBatch.expiry_date : 'â€”'}</td>
                             <td className="p-3">
                               <label className="flex items-center gap-1.5 cursor-pointer">
                                 <input type="checkbox" checked={m.show_price_online !== false} onChange={async () => { await apiClient.patch(`/inventory/medicines/${m.id}/`, { show_price_online: !(m.show_price_online !== false) }); loadMedicines(); }} />
@@ -992,7 +1110,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   <button type="submit" className="px-3 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Add Supplier</button>
                 </form>
                 <div className="divide-y divide-slate-100 text-sm">
-                  {suppliers.map((s) => <div key={s.id} className="py-2 flex justify-between"><span>{s.name}</span><span className="text-xs text-[#718096]">{s.phone} · {s.license_number}</span></div>)}
+                  {suppliers.map((s) => <div key={s.id} className="py-2 flex justify-between"><span>{s.name}</span><span className="text-xs text-[#718096]">{s.phone} Â· {s.license_number}</span></div>)}
                 </div>
               </div>
             )}
@@ -1016,7 +1134,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                   <button type="submit" className="px-3 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Record Purchase</button>
                 </form>
                 <div className="divide-y divide-slate-100 text-xs">
-                  {purchases.map((p) => <div key={p.id} className="py-2 flex justify-between"><span>{p.supplier_name} · {p.purchase_date}</span><span className="font-bold">Rs. {p.total_amount}</span></div>)}
+                  {purchases.map((p) => <div key={p.id} className="py-2 flex justify-between"><span>{p.supplier_name} Â· {p.purchase_date}</span><span className="font-bold">Rs. {p.total_amount}</span></div>)}
                 </div>
               </div>
             )}
@@ -1065,7 +1183,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                 <div key={emp.id} className="py-3 flex justify-between items-center">
                   <div>
                     <p className="font-bold">{emp.first_name} {emp.last_name} ({emp.email})</p>
-                    <p className="text-xs text-[#718096]">Role: {emp.role_name || emp.role?.name || 'Staff'} · Status: {emp.is_active ? 'Active' : 'Inactive'}</p>
+                    <p className="text-xs text-[#718096]">Role: {emp.role_name || emp.role?.name || 'Staff'} Â· Status: {emp.is_active ? 'Active' : 'Inactive'}</p>
                   </div>
                 </div>
               ))}
@@ -1090,6 +1208,10 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
               <div><label className="text-xs text-[#718096]">Bill Prefix</label><input value={pharmacy.bill_prefix || 'BILL'} onChange={(e) => setPharmacy({ ...pharmacy, bill_prefix: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
               <div><label className="text-xs text-[#718096]">Receipt Footer</label><input value={pharmacy.receipt_footer || ''} onChange={(e) => setPharmacy({ ...pharmacy, receipt_footer: e.target.value })} className="w-full px-3 py-2 rounded-xl border" /></div>
             </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={pharmacy.allow_bill_discounts ?? true} onChange={(e) => setPharmacy({ ...pharmacy, allow_bill_discounts: e.target.checked })} />
+              Allow discounts on Counter Billing
+            </label>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={pharmacy.default_show_price_online ?? true} onChange={(e) => setPharmacy({ ...pharmacy, default_show_price_online: e.target.checked })} />
               Show medicine prices online by default
@@ -1135,3 +1257,4 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 };
 
 export default PharmacyOwnerPortal;
+

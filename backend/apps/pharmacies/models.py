@@ -51,6 +51,7 @@ class Pharmacy(models.Model):
     manual_reopen_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     default_show_price_online = models.BooleanField(default=True)
+    allow_bill_discounts = models.BooleanField(default=True)
     bill_prefix = models.CharField(max_length=20, default='BILL')
     invoice_header = models.TextField(blank=True, default='')
     receipt_footer = models.TextField(blank=True, default='Thank you for choosing our pharmacy!')

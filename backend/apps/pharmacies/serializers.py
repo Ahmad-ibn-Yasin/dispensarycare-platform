@@ -44,7 +44,7 @@ class PharmacyDetailSerializer(serializers.ModelSerializer):
             'verification_status', 'rejection_reason', 'phone_number', 'email',
             'address', 'city', 'area', 'latitude', 'longitude', 'opening_time', 'closing_time',
             'is_active', 'is_manually_open', 'manual_reopen_at', 'is_currently_open',
-            'default_show_price_online', 'bill_prefix', 'invoice_header', 'receipt_footer',
+            'default_show_price_online', 'allow_bill_discounts', 'bill_prefix', 'invoice_header', 'receipt_footer',
             'delivery_enabled', 'delivery_fee_type', 'delivery_fixed_fee', 'delivery_per_km_fee',
             'delivery_free_above', 'delivery_min_order', 'delivery_areas_json',
             'delivery_estimated_time', 'delivery_instructions',

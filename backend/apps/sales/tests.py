@@ -54,8 +54,8 @@ class CounterBillingAndReturnsE2ETests(APITestCase):
         self.assertEqual(edit_ok.data['customer_name'], 'Ali Khan')
 
         Bill.objects.filter(id=bill_id).update(created_at=timezone.now() - timedelta(days=1))
-        edit_old = self.client.patch(f'/api/sales/bills/{bill_id}/', {'customer_name': 'Blocked'}, format='json', secure=True)
-        self.assertEqual(edit_old.status_code, 403)
+        edit_old = self.client.patch(f'/api/sales/bills/{bill_id}/', {'customer_name': 'Updated Any Time'}, format='json', secure=True)
+        self.assertEqual(edit_old.status_code, 200)
 
         # 4. Medicine Return: cannot exceed original quantity
         bill_item = BillItem.objects.get(bill_id=bill_id)

@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from accounts.models import AuditLog
 from inventory.models import Medicine, MedicineBatch, StockMovement
 from pharmacies.models import Pharmacy, PharmacyEmployee
-from .models import Bill, BillItem, BillReturn, BillReturnItem, PrintQueueItem
+from .models import Bill, BillItem, BillReturn, BillReturnItem, PrintQueueItem, LedgerEntry, DailyClosing
 
 
 def _resolve_pharmacy_and_perms(user):
@@ -49,10 +49,18 @@ def _serialize_bill(bill):
         'customer_phone': bill.customer_phone,
         'payment_method': bill.payment_method,
         'payment_reference': bill.payment_reference,
+        'discount_type': bill.discount_type,
+        'discount_value': float(bill.discount_value),
         'subtotal': float(bill.subtotal),
         'discount_amount': float(bill.discount_amount),
         'total_amount': float(bill.total_amount),
+        'cash_received': float(bill.cash_received),
+        'account_received': float(bill.account_received),
+        'total_received': float(bill.total_received),
+        'change_amount': float(bill.change_amount),
         'status': bill.status,
+        'cancel_reason': bill.cancel_reason,
+        'cancelled_at': bill.cancelled_at.isoformat() if bill.cancelled_at else None,
         'notes': bill.notes,
         'created_by_name': bill.created_by.get_full_name() or bill.created_by.email if bill.created_by else 'Staff',
         'created_at': bill.created_at.isoformat(),
@@ -143,11 +151,10 @@ def bills_list_create(request):
 
     payment_method = data.get('payment_method', 'CASH')
     payment_reference = (data.get('payment_reference') or '').strip()
-    if payment_method in ('JAZZCASH', 'EASYPAISA', 'BANK_TRANSFER') and not payment_reference:
-        return Response({'detail': f'Transaction reference is required for {payment_method}.'}, status=status.HTTP_400_BAD_REQUEST)
-
+    discount_type = data.get('discount_type', 'FIXED')
+    discount_value = Decimal(str(data.get('discount_value') if data.get('discount_value') is not None else (data.get('discount_amount') or 0)))
     bill_discount = Decimal(str(data.get('discount_amount') or 0))
-    if bill_discount > 0 and not _has_perm(perms, 'can_apply_discounts'):
+    if (bill_discount > 0 or discount_value > 0) and not _has_perm(perms, 'can_apply_discounts'):
         return Response({'detail': 'You do not have permission to apply discounts.'}, status=status.HTTP_403_FORBIDDEN)
 
     with transaction.atomic():
@@ -239,9 +246,38 @@ def bills_list_create(request):
                 line_total=line_total,
             )
 
+        if discount_type == 'PERCENT' and discount_value > 0:
+            bill_discount = (subtotal * discount_value / Decimal('100')).quantize(Decimal('0.01'))
+        bill.discount_type = discount_type
+        bill.discount_value = discount_value
+        bill.discount_amount = bill_discount
         bill.subtotal = subtotal
         bill.total_amount = max(Decimal('0.00'), subtotal - bill_discount)
-        bill.save(update_fields=['subtotal', 'total_amount'])
+
+        cash_rec = Decimal(str(data.get('cash_received') if data.get('cash_received') is not None else (bill.total_amount if payment_method == 'CASH' else 0)))
+        acc_rec = Decimal(str(data.get('account_received') if data.get('account_received') is not None else (bill.total_amount if payment_method != 'CASH' else 0)))
+        tot_rec = cash_rec + acc_rec
+        if tot_rec < bill.total_amount:
+            transaction.set_rollback(True)
+            return Response({'detail': f'Total received (Rs. {tot_rec}) is less than bill total (Rs. {bill.total_amount}). Credit sales are not allowed.'}, status=status.HTTP_400_BAD_REQUEST)
+        change_amt = max(Decimal('0.00'), tot_rec - bill.total_amount)
+        bill.cash_received = cash_rec
+        bill.account_received = acc_rec
+        bill.total_received = tot_rec
+        bill.change_amount = change_amt
+        bill.save(update_fields=['discount_type', 'discount_value', 'discount_amount', 'subtotal', 'total_amount', 'cash_received', 'account_received', 'total_received', 'change_amount'])
+
+        net_cash = max(Decimal('0.00'), cash_rec - change_amt)
+        if net_cash > 0:
+            LedgerEntry.objects.create(
+                pharmacy=pharmacy, channel='CASH', entry_type='ADDITION', amount=net_cash,
+                description=f'Bill {bill.bill_number} (Cash)', bill=bill, created_by=request.user,
+            )
+        if acc_rec > 0:
+            LedgerEntry.objects.create(
+                pharmacy=pharmacy, channel='ACCOUNT', entry_type='ADDITION', amount=acc_rec,
+                description=f'Bill {bill.bill_number} ({payment_method})', bill=bill, created_by=request.user,
+            )
 
         AuditLog.objects.create(
             user=request.user,
@@ -270,12 +306,8 @@ def bill_detail_edit(request, bill_id):
     bill = Bill.objects.filter(id=bill_id, pharmacy=pharmacy).first()
     if not bill:
         return Response({'detail': 'Bill record not found.'}, status=status.HTTP_404_NOT_FOUND)
-
-    if timezone.localtime(bill.created_at).date() != timezone.localdate():
-        return Response(
-            {'detail': 'Bills can only be edited on the same calendar day they were created. Use a return or adjustment instead.'},
-            status=status.HTTP_403_FORBIDDEN,
-        )
+    if bill.status == 'CANCELLED':
+        return Response({'detail': 'Cancelled bills cannot be edited.'}, status=status.HTTP_400_BAD_REQUEST)
 
     old_data = {
         'customer_name': bill.customer_name,
@@ -497,3 +529,157 @@ def inspect_return(request, return_id):
         )
 
     return Response(_serialize_return(ret))
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def bill_cancel(request, bill_id):
+    pharmacy, perms = _resolve_pharmacy_and_perms(request.user)
+    if not pharmacy or not _has_perm(perms, 'can_process_sales'):
+        return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
+
+    reason = (request.data.get('reason') or '').strip() or 'Cancelled by staff'
+    with transaction.atomic():
+        bill = Bill.objects.select_for_update().filter(id=bill_id, pharmacy=pharmacy).first()
+        if not bill:
+            return Response({'detail': 'Bill record not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if bill.status == 'CANCELLED':
+            return Response({'detail': 'Bill is already cancelled.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        for item in bill.items.select_related('batch').all():
+            remaining = max(0, item.quantity - item.returned_quantity)
+            if remaining > 0 and item.batch:
+                item.batch.available_stock += remaining
+                item.batch.sold_stock = max(0, item.batch.sold_stock - remaining)
+                item.batch.save(update_fields=['available_stock', 'sold_stock', 'updated_at'])
+                StockMovement.objects.create(
+                    pharmacy=pharmacy,
+                    batch=item.batch,
+                    movement_type='RETURN',
+                    quantity=remaining,
+                    balance_after=item.batch.available_stock,
+                    reference_id=bill.bill_number,
+                    notes=f'Bill cancelled: {reason}',
+                )
+
+        net_cash = max(Decimal('0.00'), bill.cash_received - bill.change_amount)
+        if net_cash > 0:
+            LedgerEntry.objects.create(
+                pharmacy=pharmacy, channel='CASH', entry_type='SUBTRACTION', amount=net_cash,
+                description=f'Cancelled Bill {bill.bill_number} ({reason})', bill=bill, created_by=request.user,
+            )
+        if bill.account_received > 0:
+            LedgerEntry.objects.create(
+                pharmacy=pharmacy, channel='ACCOUNT', entry_type='SUBTRACTION', amount=bill.account_received,
+                description=f'Cancelled Bill {bill.bill_number} ({reason})', bill=bill, created_by=request.user,
+            )
+
+        bill.status = 'CANCELLED'
+        bill.cancel_reason = reason
+        bill.cancelled_at = timezone.now()
+        bill.save(update_fields=['status', 'cancel_reason', 'cancelled_at'])
+
+        AuditLog.objects.create(
+            user=request.user, pharmacy=pharmacy, action='POS_BILL_CANCELLED',
+            target_type='Bill', target_id=str(bill.id),
+            details={'bill_number': bill.bill_number, 'reason': reason},
+        )
+    return Response(_serialize_bill(bill))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def ledger_view(request):
+    from django.db.models import Sum
+    pharmacy, _ = _resolve_pharmacy_and_perms(request.user)
+    if not pharmacy:
+        return Response({'detail': 'Pharmacy access required.'}, status=status.HTTP_403_FORBIDDEN)
+
+    qs = LedgerEntry.objects.filter(pharmacy=pharmacy).select_related('created_by', 'bill')
+    cash_add = float(qs.filter(channel='CASH', entry_type='ADDITION').aggregate(t=Sum('amount'))['t'] or 0)
+    cash_sub = float(qs.filter(channel='CASH', entry_type='SUBTRACTION').aggregate(t=Sum('amount'))['t'] or 0)
+    acc_add = float(qs.filter(channel='ACCOUNT', entry_type='ADDITION').aggregate(t=Sum('amount'))['t'] or 0)
+    acc_sub = float(qs.filter(channel='ACCOUNT', entry_type='SUBTRACTION').aggregate(t=Sum('amount'))['t'] or 0)
+
+    return Response({
+        'cash': {'additions': cash_add, 'subtractions': cash_sub, 'balance': round(cash_add - cash_sub, 2)},
+        'account': {'additions': acc_add, 'subtractions': acc_sub, 'balance': round(acc_add - acc_sub, 2)},
+        'overall': {
+            'total_additions': round(cash_add + acc_add, 2),
+            'total_subtractions': round(cash_sub + acc_sub, 2),
+            'balance': round((cash_add - cash_sub) + (acc_add - acc_sub), 2),
+        },
+        'entries': [
+            {
+                'id': e.id, 'channel': e.channel, 'entry_type': e.entry_type, 'amount': float(e.amount),
+                'description': e.description, 'bill_number': e.bill.bill_number if e.bill else None,
+                'created_by_name': (e.created_by.get_full_name() or e.created_by.email) if e.created_by else 'Staff',
+                'created_at': e.created_at.isoformat(),
+            }
+            for e in qs[:100]
+        ],
+    })
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def daily_closing_view(request):
+    from django.db.models import Sum
+    pharmacy, _ = _resolve_pharmacy_and_perms(request.user)
+    if not pharmacy:
+        return Response({'detail': 'Pharmacy access required.'}, status=status.HTTP_403_FORBIDDEN)
+
+    today = timezone.localdate()
+    last_closing = DailyClosing.objects.filter(pharmacy=pharmacy).first()
+    opening_cash = float(last_closing.actual_cash) if last_closing else 0.0
+
+    today_entries = LedgerEntry.objects.filter(pharmacy=pharmacy, created_at__date=today)
+    cash_add = float(today_entries.filter(channel='CASH', entry_type='ADDITION').aggregate(t=Sum('amount'))['t'] or 0)
+    cash_sub = float(today_entries.filter(channel='CASH', entry_type='SUBTRACTION').aggregate(t=Sum('amount'))['t'] or 0)
+    expected_cash = round(opening_cash + cash_add - cash_sub, 2)
+
+    all_acc_add = float(LedgerEntry.objects.filter(pharmacy=pharmacy, channel='ACCOUNT', entry_type='ADDITION').aggregate(t=Sum('amount'))['t'] or 0)
+    all_acc_sub = float(LedgerEntry.objects.filter(pharmacy=pharmacy, channel='ACCOUNT', entry_type='SUBTRACTION').aggregate(t=Sum('amount'))['t'] or 0)
+    account_balance = round(all_acc_add - all_acc_sub, 2)
+
+    if request.method == 'GET':
+        history = [
+            {
+                'id': c.id, 'closing_date': c.closing_date.isoformat(),
+                'opening_cash': float(c.opening_cash), 'cash_additions': float(c.cash_additions),
+                'cash_subtractions': float(c.cash_subtractions), 'expected_cash': float(c.expected_cash),
+                'actual_cash': float(c.actual_cash), 'cash_difference': float(c.cash_difference),
+                'account_balance': float(c.account_balance), 'notes': c.notes,
+                'closed_by_name': (c.closed_by.get_full_name() or c.closed_by.email) if c.closed_by else 'Staff',
+                'created_at': c.created_at.isoformat(),
+            }
+            for c in DailyClosing.objects.filter(pharmacy=pharmacy).select_related('closed_by')[:30]
+        ]
+        return Response({
+            'today': {
+                'closing_date': today.isoformat(),
+                'opening_cash': opening_cash,
+                'cash_additions': cash_add,
+                'cash_subtractions': cash_sub,
+                'expected_cash': expected_cash,
+                'account_balance': account_balance,
+            },
+            'history': history,
+        })
+
+    actual_cash = Decimal(str(request.data.get('actual_cash') or 0))
+    diff = actual_cash - Decimal(str(expected_cash))
+    c = DailyClosing.objects.create(
+        pharmacy=pharmacy,
+        closing_date=today,
+        opening_cash=Decimal(str(opening_cash)),
+        cash_additions=Decimal(str(cash_add)),
+        cash_subtractions=Decimal(str(cash_sub)),
+        expected_cash=Decimal(str(expected_cash)),
+        actual_cash=actual_cash,
+        cash_difference=diff,
+        account_balance=Decimal(str(account_balance)),
+        notes=(request.data.get('notes') or '').strip(),
+        closed_by=request.user,
+    )
+    return Response({'id': c.id, 'cash_difference': float(c.cash_difference)}, status=status.HTTP_201_CREATED)

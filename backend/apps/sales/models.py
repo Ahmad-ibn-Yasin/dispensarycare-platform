@@ -18,6 +18,7 @@ class Bill(models.Model):
         ('FINALIZED', 'Finalized'),
         ('PARTIALLY_RETURNED', 'Partially Returned'),
         ('FULLY_RETURNED', 'Fully Returned'),
+        ('CANCELLED', 'Cancelled'),
     ]
 
     pharmacy = models.ForeignKey('pharmacies.Pharmacy', on_delete=models.CASCADE, related_name='bills', db_index=True)
@@ -26,10 +27,18 @@ class Bill(models.Model):
     customer_phone = models.CharField(max_length=30, blank=True, default='')
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHODS, default='CASH')
     payment_reference = models.CharField(max_length=120, blank=True, default='')
+    discount_type = models.CharField(max_length=10, default='FIXED')
+    discount_value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cash_received = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    account_received = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total_received = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    change_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='FINALIZED')
+    cancel_reason = models.CharField(max_length=255, blank=True, default='')
+    cancelled_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default='')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='created_bills')
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
@@ -129,3 +138,41 @@ class PrintQueueItem(models.Model):
 
     def __str__(self):
         return f"Queue: {self.bill.bill_number} ({self.status})"
+
+
+class LedgerEntry(models.Model):
+    """Independent Cash and Account financial ledgers."""
+    CHANNEL_CHOICES = [('CASH', 'Cash'), ('ACCOUNT', 'Account')]
+    TYPE_CHOICES = [('ADDITION', 'Addition'), ('SUBTRACTION', 'Subtraction')]
+
+    pharmacy = models.ForeignKey('pharmacies.Pharmacy', on_delete=models.CASCADE, related_name='ledger_entries', db_index=True)
+    channel = models.CharField(max_length=10, choices=CHANNEL_CHOICES, db_index=True)
+    entry_type = models.CharField(max_length=15, choices=TYPE_CHOICES)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    description = models.CharField(max_length=255)
+    bill = models.ForeignKey(Bill, on_delete=models.SET_NULL, null=True, blank=True, related_name='ledger_entries')
+    bill_return = models.ForeignKey(BillReturn, on_delete=models.SET_NULL, null=True, blank=True, related_name='ledger_entries')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+
+class DailyClosing(models.Model):
+    """Daily cash and account closing record."""
+    pharmacy = models.ForeignKey('pharmacies.Pharmacy', on_delete=models.CASCADE, related_name='daily_closings', db_index=True)
+    closing_date = models.DateField(db_index=True)
+    opening_cash = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cash_additions = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cash_subtractions = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    expected_cash = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    actual_cash = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cash_difference = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    account_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    notes = models.TextField(blank=True, default='')
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-closing_date', '-id']
