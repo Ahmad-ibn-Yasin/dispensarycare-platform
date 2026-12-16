@@ -202,7 +202,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 
   const loadOrders = async () => {
     try {
-      const res = await apiClient.get('/orders/pharmacy/');
+      const res = await apiClient.get('/orders/pharmacy-orders/');
       setOrders(Array.isArray(res.data) ? res.data : res.data?.results || []);
     } catch { /* ignore */ }
   };
@@ -1435,5 +1435,6 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 };
 
 export default PharmacyOwnerPortal;
+
 
 
