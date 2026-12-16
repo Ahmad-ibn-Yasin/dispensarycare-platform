@@ -747,7 +747,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                           <p className="text-[#718096]">{b.customer_name || 'Walk-in'} · {b.created_by_name} · {formatDateTime12h(b.created_at)}</p>
                         </div>
                         <div className="flex gap-1.5">
-                          <button onClick={() => print80mmReceipt(b)} className="px-2.5 py-1 rounded-lg bg-[#159B72] text-white font-semibold">Print 80mm</button>
+                          <button onClick={() => print80mmReceipt(b)} className="px-2.5 py-1 rounded-lg bg-[#159B72] text-white font-semibold">Print</button>
                           {b.status !== 'CANCELLED' && (
                             <>
                               <button onClick={() => { setSelectedBillForReturn(b); setReturnQtys({}); setBillingModal('return_history'); }} className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">Return</button>
