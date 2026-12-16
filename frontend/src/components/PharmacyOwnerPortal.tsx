@@ -1,6 +1,6 @@
 ﻿import React, { useEffect, useState, useMemo } from 'react';
 import {
-  Search, Plus, Trash2, Printer, Download, ShieldCheck
+  Search, Plus, Trash2, Printer, Download, ShieldCheck, Eye, EyeOff
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import apiClient from '../api/client';
@@ -139,7 +139,13 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
   const [employees, setEmployees] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
   const [newEmp, setNewEmp] = useState({ first_name: '', last_name: '', email: '', password: '', role_name: '', role_id: '' });
+  const [showNewEmpPw, setShowNewEmpPw] = useState(false);
   const [editingEmp, setEditingEmp] = useState<any | null>(null);
+  const [resetPwEmp, setResetPwEmp] = useState<any | null>(null);
+  const [resetPwVal, setResetPwVal] = useState('');
+  const [resetPwConfirm, setResetPwConfirm] = useState('');
+  const [showResetPw, setShowResetPw] = useState(false);
+  const [showResetPwConfirm, setShowResetPwConfirm] = useState(false);
   const [selectedRoleId, setSelectedRoleId] = useState<string>('');
   const [newRole, setNewRole] = useState({
     name: '', can_process_sales: true, can_apply_discounts: false, can_process_returns: false,
@@ -1155,7 +1161,12 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                     <input required value={newEmp.first_name} onChange={(e) => setNewEmp({ ...newEmp, first_name: e.target.value })} placeholder="First Name *" className="px-3 py-2 rounded-xl border" />
                     <input value={newEmp.last_name} onChange={(e) => setNewEmp({ ...newEmp, last_name: e.target.value })} placeholder="Last Name (optional)" className="px-3 py-2 rounded-xl border" />
                     <input required type="email" value={newEmp.email} onChange={(e) => setNewEmp({ ...newEmp, email: e.target.value })} placeholder="Email *" className="px-3 py-2 rounded-xl border" />
-                    <input required type="password" value={newEmp.password} onChange={(e) => setNewEmp({ ...newEmp, password: e.target.value })} placeholder="Password *" className="px-3 py-2 rounded-xl border" />
+                    <div className="relative">
+                      <input required type={showNewEmpPw ? 'text' : 'password'} value={newEmp.password} onChange={(e) => setNewEmp({ ...newEmp, password: e.target.value })} placeholder="Password *" className="w-full px-3 py-2 pr-9 rounded-xl border" />
+                      <button type="button" onClick={() => setShowNewEmpPw(!showNewEmpPw)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+                        {showNewEmpPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                   <input required value={newEmp.role_name} onChange={(e) => setNewEmp({ ...newEmp, role_name: e.target.value })} placeholder="Role Name * (e.g. Cashier, Pharmacist)" className="w-full px-3 py-2 rounded-xl border" />
                   <div className="flex flex-wrap gap-1.5">
@@ -1249,14 +1260,7 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                         {isOwner && (
                           <>
                             <button onClick={() => setEditingEmp({ ...emp })} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">Edit</button>
-                            <button onClick={async () => {
-                              const pw = window.prompt(`Enter new password for ${emp.email}:`);
-                              if (!pw) return;
-                              try {
-                                await apiClient.post(`/pharmacies/employees/${emp.id}/reset-password/`, { new_password: pw });
-                                showToast('Password reset successful.');
-                              } catch (err: any) { showToast(err?.response?.data?.detail || 'Password reset failed.', 'error'); }
-                            }} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">Reset PW</button>
+                            <button onClick={() => { setResetPwEmp(emp); setResetPwVal(''); setResetPwConfirm(''); setShowResetPw(false); setShowResetPwConfirm(false); }} className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">Reset PW</button>
                             <button onClick={async () => {
                               try {
                                 await apiClient.post(`/pharmacies/employees/${emp.id}/status/`, { is_active: !emp.is_active });
@@ -1285,14 +1289,25 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 
             {editingEmp && (
               <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-                <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 text-xs">
-                  <h3 className="font-bold text-base">Edit Staff: {editingEmp.email}</h3>
+                <div className="bg-white rounded-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-6 space-y-3 text-xs">
+                  <h3 className="font-bold text-base">Edit Staff & Permissions: {editingEmp.email}</h3>
                   <div className="grid grid-cols-2 gap-2">
                     <input value={editingEmp.first_name || ''} onChange={(e) => setEditingEmp({ ...editingEmp, first_name: e.target.value })} placeholder="First Name" className="px-3 py-2 rounded-xl border" />
                     <input value={editingEmp.last_name || ''} onChange={(e) => setEditingEmp({ ...editingEmp, last_name: e.target.value })} placeholder="Last Name" className="px-3 py-2 rounded-xl border" />
                   </div>
                   <input value={editingEmp.email || ''} onChange={(e) => setEditingEmp({ ...editingEmp, email: e.target.value })} placeholder="Email" className="w-full px-3 py-2 rounded-xl border" />
                   <input value={editingEmp.role_name || ''} onChange={(e) => setEditingEmp({ ...editingEmp, role_name: e.target.value })} placeholder="Role Name" className="w-full px-3 py-2 rounded-xl border" />
+                  <div className="pt-2 border-t border-slate-100">
+                    <p className="font-semibold mb-2">Individual Account Permissions</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['can_process_sales', 'can_apply_discounts', 'can_manage_inventory', 'can_inward_stock', 'can_outward_stock', 'can_view_reports', 'can_manage_orders', 'can_confirm_phone_orders', 'can_manage_employees', 'can_manage_settings'] as const).map((perm) => (
+                        <label key={perm} className="flex items-center gap-2">
+                          <input type="checkbox" checked={Boolean(editingEmp[perm])} onChange={(e) => setEditingEmp({ ...editingEmp, [perm]: e.target.checked })} />
+                          <span className="capitalize">{perm.replace('can_', '').replace(/_/g, ' ')}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <button onClick={() => setEditingEmp(null)} className="px-4 py-2 rounded-xl border">Cancel</button>
                     <button onClick={async () => {
@@ -1300,12 +1315,54 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
                         await apiClient.patch(`/pharmacies/employees/${editingEmp.id}/`, {
                           first_name: editingEmp.first_name, last_name: editingEmp.last_name,
                           email: editingEmp.email, role_name: editingEmp.role_name,
+                          can_process_sales: Boolean(editingEmp.can_process_sales),
+                          can_apply_discounts: Boolean(editingEmp.can_apply_discounts),
+                          can_manage_inventory: Boolean(editingEmp.can_manage_inventory),
+                          can_inward_stock: Boolean(editingEmp.can_inward_stock),
+                          can_outward_stock: Boolean(editingEmp.can_outward_stock),
+                          can_view_reports: Boolean(editingEmp.can_view_reports),
+                          can_manage_orders: Boolean(editingEmp.can_manage_orders),
+                          can_confirm_phone_orders: Boolean(editingEmp.can_confirm_phone_orders),
+                          can_manage_employees: Boolean(editingEmp.can_manage_employees),
+                          can_manage_settings: Boolean(editingEmp.can_manage_settings),
                         });
-                        showToast('Staff details updated.');
+                        showToast('Staff details & permissions updated.');
                         setEditingEmp(null);
                         loadStaffAndRoles();
                       } catch (err: any) { showToast(err?.response?.data?.detail || 'Update failed.', 'error'); }
                     }} className="px-4 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Save</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {resetPwEmp && (
+              <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 text-xs">
+                  <h3 className="font-bold text-base">Reset Password: {resetPwEmp.email}</h3>
+                  <div className="relative">
+                    <input type={showResetPw ? 'text' : 'password'} value={resetPwVal} onChange={(e) => setResetPwVal(e.target.value)} placeholder="New Password (min 8 chars)" className="w-full px-3 py-2.5 pr-9 rounded-xl border" />
+                    <button type="button" onClick={() => setShowResetPw(!showResetPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+                      {showResetPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input type={showResetPwConfirm ? 'text' : 'password'} value={resetPwConfirm} onChange={(e) => setResetPwConfirm(e.target.value)} placeholder="Confirm New Password" className="w-full px-3 py-2.5 pr-9 rounded-xl border" />
+                    <button type="button" onClick={() => setShowResetPwConfirm(!showResetPwConfirm)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+                      {showResetPwConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button onClick={() => setResetPwEmp(null)} className="px-4 py-2 rounded-xl border">Cancel</button>
+                    <button onClick={async () => {
+                      if (resetPwVal.length < 8) return showToast('Password must be at least 8 characters.', 'error');
+                      if (resetPwVal !== resetPwConfirm) return showToast('Passwords do not match.', 'error');
+                      try {
+                        await apiClient.post(`/pharmacies/employees/${resetPwEmp.id}/reset-password/`, { new_password: resetPwVal });
+                        showToast('Password reset successful.');
+                        setResetPwEmp(null);
+                      } catch (err: any) { showToast(err?.response?.data?.detail || 'Password reset failed.', 'error'); }
+                    }} className="px-4 py-2 rounded-xl bg-[#159B72] text-white font-semibold">Save Password</button>
                   </div>
                 </div>
               </div>
@@ -1378,4 +1435,5 @@ export const PharmacyOwnerPortal: React.FC<{ onBackToWebsite?: () => void; curre
 };
 
 export default PharmacyOwnerPortal;
+
 
