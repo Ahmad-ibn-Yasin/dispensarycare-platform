@@ -323,17 +323,23 @@ class PharmacyEmployeeDetailView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, pk):
+        from django.db import transaction
         employee = self.get_object(pk, request.user.pharmacy)
         user = employee.user
-        user.is_active = False
-        user.account_status = AccountStatus.DEACTIVATED
-        user.save(update_fields=['is_active', 'account_status'])
-        employee.is_active = False
-        employee.account_status = 'DEACTIVATED'
-        employee.save(update_fields=['is_active', 'account_status'])
-        AuditLog.log_action('EMPLOYEE_DEACTIVATED', user=request.user, pharmacy=request.user.pharmacy, target_type='PharmacyEmployee', target_id=employee.id)
+        deleted_email = user.email
+        with transaction.atomic():
+            AuditLog.log_action(
+                'EMPLOYEE_DELETED',
+                user=request.user,
+                pharmacy=request.user.pharmacy,
+                target_type='PharmacyEmployee',
+                target_id=employee.id,
+                details={'deleted_email': deleted_email},
+            )
+            employee.delete()
+            user.delete()
         return Response(
-            {"message": f"Employee '{user.email}' deactivated successfully."},
+            {"message": f"Employee '{deleted_email}' permanently deleted and email released."},
             status=status.HTTP_200_OK
         )
 
